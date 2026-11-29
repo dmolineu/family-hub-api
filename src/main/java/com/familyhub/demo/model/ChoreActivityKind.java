@@ -15,5 +15,10 @@ public enum ChoreActivityKind {
     /** A parent approved a reward the member asked for; carries the points spent (negative). */
     REDEEMED,
     /** A parent said no to a reward the member asked for; no points change. */
-    DECLINED
+    DECLINED,
+    /**
+     * A parent gave or took away points by hand (a carried-over balance, a bonus, a
+     * penalty); carries the change, positive or negative, and no chore.
+     */
+    ADJUSTED
 }

@@ -48,10 +48,26 @@ public class ChoreActivityLog {
     }
 
     /**
-     * Appends a rewards line (REDEEMED or DECLINED). The reward's title goes where a
-     * chore's would, and no chore is linked.
+     * Appends a hand-made points line (ADJUSTED), titled by its direction.
      *
-     * @param member the member who asked for the reward
+     * @param member the member whose points change
+     * @param points the change, positive or negative
+     * @param actor  the parent who made it
+     */
+    public void recordAdjustment(Family family, FamilyMember member, int points, FamilyMember actor, String reason) {
+        recordReward(family, points > 0 ? ADDED_TITLE : TAKEN_AWAY_TITLE, member, ChoreActivityKind.ADJUSTED,
+                points, actor, reason);
+    }
+
+    /** Titles of hand-made points lines, where a chore's title would go. */
+    static final String ADDED_TITLE = "Points added";
+    static final String TAKEN_AWAY_TITLE = "Points taken away";
+
+    /**
+     * Appends a rewards line (REDEEMED or DECLINED), or an ADJUSTED line. The title goes
+     * where a chore's would, and no chore is linked.
+     *
+     * @param member the member whose points change
      * @param actor  the parent who decided
      */
     public void recordReward(Family family, String rewardTitle, FamilyMember member, ChoreActivityKind kind,

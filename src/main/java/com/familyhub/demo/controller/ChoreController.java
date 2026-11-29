@@ -12,6 +12,7 @@ import com.familyhub.demo.dto.ChoreTemplateResponse;
 import com.familyhub.demo.dto.CreateChoreTemplateRequest;
 import com.familyhub.demo.dto.UpdateChoreTemplateRequest;
 import com.familyhub.demo.dto.ParentPinRequest;
+import com.familyhub.demo.dto.PointsAdjustmentRequest;
 import com.familyhub.demo.dto.PendingApprovalCountResponse;
 import com.familyhub.demo.dto.PendingChoreApprovalResponse;
 import com.familyhub.demo.dto.UpdateCurrentPeriodCompletionRequest;
@@ -127,6 +128,19 @@ public class ChoreController {
     @GetMapping("/points")
     public ResponseEntity<ApiResponse<List<ChorePointsResponse>>> getPoints(@AuthenticationPrincipal Family family) {
         return ResponseEntity.ok(new ApiResponse<>(choreApprovalService.points(family), ""));
+    }
+
+    /**
+     * A parent gives or takes away points by hand with their own PIN.
+     *
+     * @return the member's balance after the change
+     */
+    @PostMapping("/points/adjust")
+    public ResponseEntity<ApiResponse<ChorePointsResponse>> adjustPoints(
+            @Valid @RequestBody PointsAdjustmentRequest request,
+            @AuthenticationPrincipal Family family
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(choreApprovalService.adjust(family, request), "Points changed"));
     }
 
     /** The chore log; a POST so the parent's PIN stays out of URLs and access logs. */

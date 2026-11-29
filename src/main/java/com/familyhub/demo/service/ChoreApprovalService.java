@@ -7,8 +7,10 @@ import com.familyhub.demo.dto.ChoreApprovalResultResponse;
 import com.familyhub.demo.dto.ChorePointsResponse;
 import com.familyhub.demo.dto.ParentPinRequest;
 import com.familyhub.demo.dto.PendingApprovalCountResponse;
+import com.familyhub.demo.dto.PointsAdjustmentRequest;
 import com.familyhub.demo.dto.PendingChoreApprovalResponse;
 import com.familyhub.demo.exception.BadRequestException;
+import com.familyhub.demo.exception.ConflictException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
 import com.familyhub.demo.model.ChoreActivity;
 import com.familyhub.demo.model.ChoreActivityKind;
@@ -149,6 +151,41 @@ public class ChoreApprovalService {
         log.info("Chores decided, familyId={}, parentId={}, approved={}, rejected={}",
                 family.getId(), parent.getId(), approved, rejected);
         return new ChoreApprovalResultResponse(approved, rejected);
+    }
+
+    /**
+     * A parent gives or takes away points by hand, with their own PIN, and the change is
+     * logged as an ADJUSTED line. Points held by a waiting reward ask cannot be taken
+     * away, and no balance goes below zero.
+     *
+     * @return the member's balance after the change
+     * @throws AccessDeniedException     for a kid, a wrong PIN or a locked PIN (403)
+     * @throws BadRequestException       for a change of zero points (400)
+     * @throws ResourceNotFoundException for a member of another family (404)
+     * @throws ConflictException         when taking away more than the member has free (409)
+     */
+    @Transactional
+    public ChorePointsResponse adjust(Family family, PointsAdjustmentRequest request) {
+        if (request.points() == 0) {
+            throw new BadRequestException("Choose how many points to give or take away.");
+        }
+        FamilyMember parent = parentPinService.verify(family, request.approverMemberId(), request.pin());
+        FamilyMember member = familyMemberRepository.findById(request.memberId())
+                .filter(m -> m.getFamily().getId().equals(family.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Family Member", request.memberId()));
+        int balance = choreActivityRepository.sumPoints(member);
+        if (request.points() < 0) {
+            int free = balance - rewardRedemptionRepository.sumPendingPoints(member);
+            if (free + request.points() < 0) {
+                throw new ConflictException("%s has %d points free to take away.".formatted(
+                        member.getName(), Math.max(free, 0)));
+            }
+        }
+        choreActivityLog.recordAdjustment(family, member, request.points(), parent, request.reason());
+        log.info("Points adjusted, familyId={}, memberId={}, parentId={}, points={}",
+                family.getId(), member.getId(), parent.getId(), request.points());
+        return new ChorePointsResponse(member.getId(), member.getName(), member.getRole(),
+                balance + request.points());
     }
 
     /** Every member's points balance, parents and kids, by name. */

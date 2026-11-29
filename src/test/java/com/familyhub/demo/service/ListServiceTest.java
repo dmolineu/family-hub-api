@@ -18,6 +18,7 @@ import com.familyhub.demo.model.ListCategoryDisplayMode;
 import com.familyhub.demo.model.ListKind;
 import com.familyhub.demo.model.SharedList;
 import com.familyhub.demo.model.SharedListItem;
+import com.familyhub.demo.repository.GroceryAisleMemoryRepository;
 import com.familyhub.demo.repository.ListCategoryCatalogScopeRepository;
 import com.familyhub.demo.repository.ListCategoryRepository;
 import com.familyhub.demo.repository.ListPreferencesRepository;
@@ -66,6 +67,9 @@ class ListServiceTest {
 
     @Mock
     private ListCategoryCatalogScopeRepository scopeRepository;
+
+    @Mock
+    private GroceryAisleMemoryRepository groceryAisleMemoryRepository;
 
     @InjectMocks
     private ListService listService;
@@ -331,13 +335,35 @@ class ListServiceTest {
     }
 
     @Test
-    void createItem_noCategory_noScopeLock() {
-        when(sharedListRepository.findDetailByFamilyAndId(family, LIST_ID)).thenReturn(Optional.of(groceryList));
-        when(sharedListRepository.saveAndFlush(any(SharedList.class))).thenReturn(groceryList);
+    void createItem_noCategoryOnANonGroceryList_noScopeLock() {
+        when(sharedListRepository.findKindByFamilyAndId(family, LIST_ID)).thenReturn(Optional.of(ListKind.GENERAL));
+        when(sharedListRepository.findDetailByFamilyAndId(family, LIST_ID)).thenReturn(Optional.of(generalList));
+        when(sharedListRepository.saveAndFlush(any(SharedList.class))).thenReturn(generalList);
 
         listService.createItem(LIST_ID, new CreateListItemRequest("Milk", null), family);
 
         verify(scopeRepository, org.mockito.Mockito.never()).lockByFamilyAndKind(any(), any());
+    }
+
+    // A grocery item with no category is filed into an existing aisle, which reads the
+    // categories, so the scope is locked first, as for an explicit category.
+    @Test
+    void createItem_noCategoryOnAGroceryList_locksTheScopeAndFilesTheAisle() {
+        stubGroceryScope();
+        when(listCategoryRepository.findByFamilyAndKindOrderBySortOrderAsc(family, ListKind.GROCERY))
+                .thenReturn(List.of(produceCategory));
+        when(sharedListRepository.saveAndFlush(any(SharedList.class))).thenReturn(groceryList);
+
+        ListItemResponse created = listService.createItem(LIST_ID, new CreateListItemRequest("2 apples", null), family);
+
+        verify(scopeRepository).lockByFamilyAndKind(family, ListKind.GROCERY);
+        assertThat(created.categoryId()).isEqualTo(produceCategory.getId());
+    }
+
+    private void stubGroceryScope() {
+        when(sharedListRepository.findKindByFamilyAndId(family, LIST_ID)).thenReturn(Optional.of(ListKind.GROCERY));
+        when(scopeRepository.lockByFamilyAndKind(family, ListKind.GROCERY)).thenReturn(Optional.of(groceryScope));
+        when(sharedListRepository.findDetailByFamilyAndId(family, LIST_ID)).thenReturn(Optional.of(groceryList));
     }
 
     @Test
@@ -358,7 +384,7 @@ class ListServiceTest {
 
     @Test
     void createItemsBulk_appendsAllItemsInRequestOrder() {
-        when(sharedListRepository.findDetailByFamilyAndId(family, LIST_ID)).thenReturn(Optional.of(groceryList));
+        stubGroceryScope();
         when(sharedListRepository.saveAndFlush(any(SharedList.class))).thenReturn(groceryList);
 
         List<ListItemResponse> created = listService.createItemsBulk(
@@ -377,7 +403,7 @@ class ListServiceTest {
 
     @Test
     void createItemsBulk_acceptsMaxItems() {
-        when(sharedListRepository.findDetailByFamilyAndId(family, LIST_ID)).thenReturn(Optional.of(groceryList));
+        stubGroceryScope();
         when(sharedListRepository.saveAndFlush(any(SharedList.class))).thenReturn(groceryList);
         List<CreateListItemRequest> items = IntStream.range(0, 100)
                 .mapToObj(i -> new CreateListItemRequest("item " + i, null))
@@ -411,7 +437,7 @@ class ListServiceTest {
     void createItemsBulk_appendsAfterExistingItems_returnsOnlyNewItems() {
         // groceryList already has one item ("Bananas"), so existingCount is non-zero.
         int before = groceryList.getItems().size();
-        when(sharedListRepository.findDetailByFamilyAndId(family, LIST_ID)).thenReturn(Optional.of(groceryList));
+        stubGroceryScope();
         when(sharedListRepository.saveAndFlush(any(SharedList.class))).thenReturn(groceryList);
 
         List<ListItemResponse> created = listService.createItemsBulk(
@@ -435,7 +461,7 @@ class ListServiceTest {
 
     @Test
     void createItemsBulk_listNotFound_throws404() {
-        when(sharedListRepository.findDetailByFamilyAndId(family, LIST_ID)).thenReturn(Optional.empty());
+        when(sharedListRepository.findKindByFamilyAndId(family, LIST_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> listService.createItemsBulk(
                 LIST_ID,

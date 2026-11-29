@@ -6,6 +6,7 @@ import com.familyhub.demo.exception.ConflictException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
 import com.familyhub.demo.mapper.ListMapper;
 import com.familyhub.demo.model.*;
+import com.familyhub.demo.repository.GroceryAisleMemoryRepository;
 import com.familyhub.demo.repository.ListCategoryCatalogScopeRepository;
 import com.familyhub.demo.repository.ListCategoryRepository;
 import com.familyhub.demo.repository.ListPreferencesRepository;
@@ -26,6 +27,7 @@ public class ListService {
     private final ListCategoryRepository listCategoryRepository;
     private final ListPreferencesRepository listPreferencesRepository;
     private final ListCategoryCatalogScopeRepository scopeRepository;
+    private final GroceryAisleMemoryRepository groceryAisleMemoryRepository;
 
     public List<ListSummaryResponse> getLists(Family family) {
         return sharedListRepository.findByFamilyWithItems(family)
@@ -99,20 +101,25 @@ public class ListService {
         // When a category is requested, route-and-lock the scope BEFORE loading the aggregate:
         // read the immutable kind projection first, then lock, then load. This keeps Hibernate
         // autoflush from grabbing item/list locks ahead of the scope lock.
-        if (request.categoryId() != null) {
-            ListKind kind = sharedListRepository.findKindByFamilyAndId(family, listId)
-                    .orElseThrow(() -> new ResourceNotFoundException("List", listId));
+        // A grocery item with no category is filed into an aisle the family has, which reads
+        // categories, so it locks the scope the same way.
+        ListKind kind = sharedListRepository.findKindByFamilyAndId(family, listId)
+                .orElseThrow(() -> new ResourceNotFoundException("List", listId));
+        if (request.categoryId() != null || kind == ListKind.GROCERY) {
             lockScope(family, kind);
         }
 
         SharedList list = getListOrThrow(listId, family);
+        ListCategory category = request.categoryId() != null
+                ? resolveCategory(list, request.categoryId())
+                : groceryAisles(list).existingAisleFor(request.text());
 
         SharedListItem item = new SharedListItem();
         item.setList(list);
         item.setText(request.text().trim());
         item.setCompleted(false);
         item.setCompletedAt(null);
-        item.setCategory(resolveCategory(list, request.categoryId()));
+        item.setCategory(category);
         list.getItems().add(item);
 
         SharedList saved = sharedListRepository.saveAndFlush(list);
@@ -131,10 +138,11 @@ public class ListService {
         // Same scope-lock ordering as createItem: if any item assigns a category, read the immutable
         // kind projection first, then lock the (family, kind) scope, then load the aggregate. This keeps
         // Hibernate autoflush from grabbing item/list locks ahead of the scope lock.
+        // Grocery items without a category are filed into aisles, which reads categories too.
         boolean anyCategory = request.items().stream().anyMatch(item -> item.categoryId() != null);
-        if (anyCategory) {
-            ListKind kind = sharedListRepository.findKindByFamilyAndId(family, listId)
-                    .orElseThrow(() -> new ResourceNotFoundException("List", listId));
+        ListKind kind = sharedListRepository.findKindByFamilyAndId(family, listId)
+                .orElseThrow(() -> new ResourceNotFoundException("List", listId));
+        if (anyCategory || kind == ListKind.GROCERY) {
             lockScope(family, kind);
         }
 
@@ -145,8 +153,11 @@ public class ListService {
         // items first could let Hibernate autoflush persist a partial batch before a later item throws.
         // `.toList()` forces resolution eagerly in request order; the first invalid item throws here,
         // before any item is added to the collection and before saveAndFlush runs.
+        GroceryAisleFiler aisles = groceryAisles(list);
         List<ListCategory> resolvedCategories = request.items().stream()
-                .map(item -> resolveCategory(list, item.categoryId()))
+                .map(item -> item.categoryId() != null
+                        ? resolveCategory(list, item.categoryId())
+                        : aisles.existingAisleFor(item.text()))
                 .toList();
 
         int existingCount = list.getItems().size();
@@ -191,9 +202,117 @@ public class ListService {
         ListCategory category = resolveCategory(list, request.categoryId());
         applyItemMutation(item, request);
         item.setCategory(category);
+        if (category != null && list.getKind() == ListKind.GROCERY) {
+            rememberAisle(family, item.getText(), category);
+        }
 
         sharedListRepository.saveAndFlush(list);
         return ListMapper.toItemDto(item);
+    }
+
+    /**
+     * Files every grocery item without a category into its aisle: the aisle the family
+     * last moved it to by hand, else the word list's aisle, adding that aisle to the
+     * family's grocery categories when they don't have it yet. Items nothing matches
+     * stay where they are.
+     *
+     * @throws BadRequestException for a list that is not a grocery list (400)
+     */
+    @Transactional
+    public ListDetailResponse organize(UUID listId, Family family) {
+        ListKind kind = sharedListRepository.findKindByFamilyAndId(family, listId)
+                .orElseThrow(() -> new ResourceNotFoundException("List", listId));
+        if (kind != ListKind.GROCERY) {
+            throw new BadRequestException("Only grocery lists sort into aisles.");
+        }
+        lockScope(family, kind);
+        SharedList list = getListOrThrow(listId, family);
+        GroceryAisleFiler aisles = groceryAisles(list);
+        for (SharedListItem item : list.getItems()) {
+            if (item.getCategory() == null) {
+                item.setCategory(aisles.aisleFor(item.getText(), true));
+            }
+        }
+        return mapDetail(sharedListRepository.saveAndFlush(list));
+    }
+
+    /** Remembers the aisle a grocery item was moved to, so the next one like it goes there. */
+    private void rememberAisle(Family family, String text, ListCategory category) {
+        String key = GroceryAisles.itemKey(text);
+        if (key.isEmpty()) {
+            return;
+        }
+        GroceryAisleMemory memory = new GroceryAisleMemory();
+        memory.setId(new GroceryAisleMemory.Key(family.getId(), key));
+        memory.setCategory(category);
+        groceryAisleMemoryRepository.save(memory);
+    }
+
+    /** An aisle filer for a list; files nothing for lists that are not grocery lists. */
+    private GroceryAisleFiler groceryAisles(SharedList list) {
+        if (list.getKind() != ListKind.GROCERY) {
+            return new GroceryAisleFiler(list.getFamily(), List.of(), java.util.Map.of());
+        }
+        java.util.Map<String, ListCategory> remembered = new java.util.HashMap<>();
+        for (GroceryAisleMemory memory : groceryAisleMemoryRepository.findByFamilyId(list.getFamily().getId())) {
+            remembered.put(memory.getId().getItemKey(), memory.getCategory());
+        }
+        List<ListCategory> categories = new java.util.ArrayList<>(
+                listCategoryRepository.findByFamilyAndKindOrderBySortOrderAsc(list.getFamily(), ListKind.GROCERY));
+        return new GroceryAisleFiler(list.getFamily(), categories, remembered);
+    }
+
+    /**
+     * Picks a grocery item's aisle among a family's grocery categories: remembered first,
+     * then the word list matched to a category of the same name (any case).
+     */
+    private final class GroceryAisleFiler {
+        private final Family family;
+        private final List<ListCategory> categories;
+        private final java.util.Map<String, ListCategory> remembered;
+
+        private GroceryAisleFiler(Family family, List<ListCategory> categories,
+                                  java.util.Map<String, ListCategory> remembered) {
+            this.family = family;
+            this.categories = categories;
+            this.remembered = remembered;
+        }
+
+        /** The aisle among the family's categories, or null; never adds one. */
+        ListCategory existingAisleFor(String text) {
+            return aisleFor(text, false);
+        }
+
+        /** The aisle, adding a missing word-list aisle to the family's categories when asked. */
+        ListCategory aisleFor(String text, boolean addMissing) {
+            if (categories.isEmpty() && !addMissing && remembered.isEmpty()) {
+                return null;
+            }
+            ListCategory known = remembered.get(GroceryAisles.itemKey(text));
+            if (known != null) {
+                return known;
+            }
+            String aisle = GroceryAisles.aisleFor(text).orElse(null);
+            if (aisle == null) {
+                return null;
+            }
+            for (ListCategory category : categories) {
+                if (category.getName().trim().equalsIgnoreCase(aisle)) {
+                    return category;
+                }
+            }
+            if (!addMissing) {
+                return null;
+            }
+            ListCategory added = new ListCategory();
+            added.setFamily(family);
+            added.setKind(ListKind.GROCERY);
+            added.setName(aisle);
+            added.setSortOrder(categories.size());
+            added = listCategoryRepository.saveAndFlush(added);
+            categories.add(added);
+            return added;
+        }
     }
 
     @Transactional

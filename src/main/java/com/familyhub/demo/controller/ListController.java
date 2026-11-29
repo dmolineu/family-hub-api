@@ -63,6 +63,15 @@ public class ListController {
                 .body(new ApiResponse<>(response, "List item created successfully"));
     }
 
+    /** Files a grocery list's uncategorized items into their aisles. */
+    @PostMapping("/{id}/organize")
+    public ResponseEntity<ApiResponse<ListDetailResponse>> organize(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Family family
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(listService.organize(id, family), "List organized"));
+    }
+
     @PostMapping("/{id}/items/bulk")
     public ResponseEntity<ApiResponse<List<ListItemResponse>>> createItemsBulk(
             @PathVariable UUID id,

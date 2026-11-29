@@ -133,7 +133,10 @@ public class BackupExportService {
                                         c.getPointsAwarded()
                                 ))
                                 .toList(),
-                        t.getPoints()
+                        t.getPoints(),
+                        t.getRepeatEveryDays(),
+                        t.getTimeOfDay(),
+                        t.getIcon()
                 ))
                 .toList();
     }

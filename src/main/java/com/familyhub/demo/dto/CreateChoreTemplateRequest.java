@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.DayOfWeek;
 import java.util.Set;
 import java.util.List;
@@ -36,8 +37,27 @@ public record CreateChoreTemplateRequest(
         /** Points the chore is worth (1 to 100). The app always asks; the API allows none. */
         @Min(value = 1, message = "Points must be between 1 and 100")
         @Max(value = 100, message = "Points must be between 1 and 100")
-        Integer points
+        Integer points,
+
+        /** AFTER_DONE only: days from one completion until it is due again. */
+        @Min(value = 1, message = "A chore can come back 1 to 60 days after it's done")
+        @Max(value = 60, message = "A chore can come back 1 to 60 days after it's done")
+        Integer repeatEveryDays,
+
+        /** When in the day it is meant to be done; null for any time. */
+        @JsonFormat(pattern = "HH:mm")
+        LocalTime timeOfDay,
+
+        /** One emoji shown beside the title; null or blank for none. */
+        @Size(max = 16, message = "An icon is one emoji")
+        String icon
 ) {
+
+    /** The shape before repeat-after-done, times of day and icons. */
+    public CreateChoreTemplateRequest(String title, List<UUID> assignedToMemberIds, ChoreCadence cadence,
+                                      Set<DayOfWeek> daysOfWeek, LocalDate activeFrom, Integer points) {
+        this(title, assignedToMemberIds, cadence, daysOfWeek, activeFrom, points, null, null, null);
+    }
 
     /** The shape before points existed. */
     public CreateChoreTemplateRequest(String title, List<UUID> assignedToMemberIds, ChoreCadence cadence,

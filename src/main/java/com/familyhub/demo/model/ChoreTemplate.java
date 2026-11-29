@@ -19,6 +19,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDate;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
@@ -67,6 +68,18 @@ public class ChoreTemplate {
 
     /** Points a parent set for this chore (1 to 100); null for chores made before points. */
     private Integer points;
+
+    /** AFTER_DONE only: days from one completion until the chore is due again (1 to 60). */
+    @Column(name = "repeat_every_days")
+    private Integer repeatEveryDays;
+
+    /** When in the day it is meant to be done (groups the board: morning, evening...); null for any time. */
+    @Column(name = "time_of_day")
+    private LocalTime timeOfDay;
+
+    /** One emoji shown beside the title; null for none. */
+    @Column(length = 16)
+    private String icon;
 
     private LocalDateTime archivedAt;
 

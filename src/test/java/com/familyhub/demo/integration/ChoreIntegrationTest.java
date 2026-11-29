@@ -570,6 +570,108 @@ class ChoreIntegrationTest {
 
     @Test
     @WithMockFamily
+    void afterDone_restsForItsGapAndCarriesItsTimeAndIcon() throws Exception {
+        // The fixed clock is Tuesday 2026-05-19 in Los Angeles.
+        String body = mockMvc.perform(post("/api/chores/templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Shower",
+                                  "assignedToMemberIds": ["00000000-0000-0000-0000-000000000002"],
+                                  "cadence": "AFTER_DONE",
+                                  "repeatEveryDays": 3,
+                                  "timeOfDay": "20:00",
+                                  "icon": "🛁",
+                                  "activeFrom": "2026-05-01",
+                                  "points": 1
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data[0].cadence").value("AFTER_DONE"))
+                .andExpect(jsonPath("$.data[0].repeatEveryDays").value(3))
+                .andExpect(jsonPath("$.data[0].timeOfDay").value("20:00"))
+                .andExpect(jsonPath("$.data[0].icon").value("🛁"))
+                .andReturn().getResponse().getContentAsString();
+        String templateId = JsonPath.read(body, "$.data[0].id");
+
+        // Never done: due today, with its time and icon on the board.
+        mockMvc.perform(get("/api/chores/board"))
+                .andExpect(jsonPath("$.data.today.summary.total").value(1))
+                .andExpect(jsonPath("$.data.today.assignees[0].chores[0].timeOfDay").value("20:00"))
+                .andExpect(jsonPath("$.data.today.assignees[0].chores[0].icon").value("🛁"))
+                .andExpect(jsonPath("$.data.today.assignees[0].chores[0].repeatEveryDays").value(3));
+
+        // Done on Sunday the 17th: resting until Wednesday the 20th, and can't be ticked.
+        jdbcTemplate.update("""
+                INSERT INTO chore_period_completion
+                    (chore_template_id, period_start_date, period_end_date, completed_at, status, points_awarded)
+                VALUES (?::uuid, DATE '2026-05-17', DATE '2026-05-17', TIMESTAMP '2026-05-17 19:00', 'APPROVED', 1)
+                """, templateId);
+        mockMvc.perform(get("/api/chores/board"))
+                .andExpect(jsonPath("$.data.today.summary.total").value(0));
+        mockMvc.perform(put("/api/chores/templates/{id}/current-period-completion", templateId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"scope": "TODAY", "periodStartDate": "2026-05-19"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        // Done on Saturday the 16th instead: due again today; ticking it keeps it on today's board.
+        jdbcTemplate.update("UPDATE chore_period_completion SET period_start_date = DATE '2026-05-16', "
+                + "period_end_date = DATE '2026-05-16' WHERE chore_template_id = ?::uuid", templateId);
+        mockMvc.perform(put("/api/chores/templates/{id}/current-period-completion", templateId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"scope": "TODAY", "periodStartDate": "2026-05-19"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.item.completed").value(true));
+        mockMvc.perform(get("/api/chores/board"))
+                .andExpect(jsonPath("$.data.today.summary.total").value(1))
+                .andExpect(jsonPath("$.data.today.summary.completed").value(1));
+
+        // Clearing the time and the icon; moving to DAILY drops the gap.
+        mockMvc.perform(patch("/api/chores/templates/{id}", templateId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"clearTimeOfDay": true, "icon": "", "cadence": "DAILY"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.timeOfDay").doesNotExist())
+                .andExpect(jsonPath("$.data.icon").doesNotExist())
+                .andExpect(jsonPath("$.data.repeatEveryDays").doesNotExist());
+    }
+
+    @Test
+    @WithMockFamily
+    void backup_carriesRepeatAfterDoneTimeAndIcon() throws Exception {
+        mockMvc.perform(post("/api/chores/templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Vacuum", "cadence": "AFTER_DONE", "repeatEveryDays": 3, "timeOfDay": "07:30",
+                                 "icon": "🧹", "activeFrom": "2026-05-01", "points": 1}
+                                """))
+                .andExpect(status().isCreated());
+
+        String backup = mockMvc.perform(get("/api/backup"))
+                .andExpect(jsonPath("$.chores[0].repeatEveryDays").value(3))
+                .andExpect(jsonPath("$.chores[0].timeOfDay").value("07:30"))
+                .andExpect(jsonPath("$.chores[0].icon").value("🧹"))
+                .andReturn().getResponse().getContentAsString();
+
+        mockMvc.perform(post("/api/backup/restore")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(backup))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/chores/board"))
+                .andExpect(jsonPath("$.data.today.assignees[0].chores[0].title").value("Vacuum"))
+                .andExpect(jsonPath("$.data.today.assignees[0].chores[0].repeatEveryDays").value(3))
+                .andExpect(jsonPath("$.data.today.assignees[0].chores[0].timeOfDay").value("07:30"))
+                .andExpect(jsonPath("$.data.today.assignees[0].chores[0].icon").value("🧹"));
+    }
+
+    @Test
+    @WithMockFamily
     void createTemplates_forTwoMembers_createsOneTemplateEach() throws Exception {
         jdbcTemplate.update(
                 "INSERT INTO family_member (id, family_id, name, color, email) VALUES (?, ?, ?, ?, ?)",

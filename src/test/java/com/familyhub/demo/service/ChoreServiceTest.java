@@ -691,4 +691,119 @@ class ChoreServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Chore period is stale. Refresh and try again.");
     }
+
+    // ------------------------------------------- repeat after done, time of day, icons
+
+    /** A shower every 2 days after it is done, assigned to the member, started long ago. */
+    private ChoreTemplate everyTwoDaysAfterDone() {
+        ChoreTemplate shower = createChoreTemplate(family, member, "Shower", ChoreCadence.AFTER_DONE,
+                LocalDate.of(2026, 5, 1));
+        shower.setRepeatEveryDays(2);
+        return shower;
+    }
+
+    private void lastDone(ChoreTemplate template, LocalDate day) {
+        when(chorePeriodCompletionRepository.findLastCompletionStartsBefore(any(), any()))
+                .thenReturn(day == null ? List.of() : List.<Object[]>of(new Object[] {template.getId(), day}));
+    }
+
+    @Test
+    void afterDone_isDueTheGapAfterItsLastCompletion() {
+        ChoreTemplate shower = everyTwoDaysAfterDone();
+        when(choreTemplateRepository.findActiveByFamily(family)).thenReturn(List.of(shower));
+        lastDone(shower, LocalDate.of(2026, 5, 15));
+
+        ChoreBoardResponse board = choreService.getBoard(family);
+
+        // Done on the 15th, every 2 days: due again on the 17th (today), as a today chore.
+        assertThat(board.today().summary().total()).isEqualTo(1);
+        ChoreBoardItemResponse item = board.today().assignees().getFirst().chores().getFirst();
+        assertThat(item.cadence()).isEqualTo(ChoreCadence.AFTER_DONE);
+        assertThat(item.repeatEveryDays()).isEqualTo(2);
+    }
+
+    @Test
+    void afterDone_restsUntilTheGapHasPassed() {
+        ChoreTemplate shower = everyTwoDaysAfterDone();
+        when(choreTemplateRepository.findActiveByFamily(family)).thenReturn(List.of(shower));
+        lastDone(shower, LocalDate.of(2026, 5, 16));
+
+        ChoreBoardResponse board = choreService.getBoard(family);
+
+        assertThat(board.today().summary().total()).isZero();
+        assertThat(board.thisWeek().summary().total()).isZero();
+        assertThat(board.thisMonth().summary().total()).isZero();
+    }
+
+    @Test
+    void afterDone_neverDoneIsDueFromItsStart() {
+        ChoreTemplate shower = everyTwoDaysAfterDone();
+        when(choreTemplateRepository.findActiveByFamily(family)).thenReturn(List.of(shower));
+        lastDone(shower, null);
+
+        assertThat(choreService.getBoard(family).today().summary().total()).isEqualTo(1);
+    }
+
+    @Test
+    void afterDone_cannotBeTickedWhileResting() {
+        ChoreTemplate shower = everyTwoDaysAfterDone();
+        when(choreTemplateRepository.findByFamilyAndId(family, shower.getId())).thenReturn(Optional.of(shower));
+        lastDone(shower, LocalDate.of(2026, 5, 16));
+
+        assertThatThrownBy(() -> choreService.completeCurrentPeriod(
+                shower.getId(),
+                new UpdateCurrentPeriodCompletionRequest(ChoreScope.TODAY, LocalDate.of(2026, 5, 17), null),
+                family
+        )).isInstanceOf(BadRequestException.class);
+        verifyNoInteractions(chorePeriodCompletionWriter);
+    }
+
+    @Test
+    void createTemplates_afterDoneNeedsAGapAndOnlyAfterDoneTakesOne() {
+        assertThatThrownBy(() -> choreService.createTemplates(new CreateChoreTemplateRequest(
+                "Shower", List.of(), ChoreCadence.AFTER_DONE, null, LocalDate.of(2026, 5, 17), 1,
+                null, null, null), family))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Choose how many days after it's done the chore comes back.");
+        assertThatThrownBy(() -> choreService.createTemplates(new CreateChoreTemplateRequest(
+                "Brush teeth", List.of(), ChoreCadence.DAILY, null, LocalDate.of(2026, 5, 17), 1,
+                3, null, null), family))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Only a chore that repeats after it's done takes a number of days.");
+        assertThatThrownBy(() -> choreService.createTemplates(new CreateChoreTemplateRequest(
+                "Shower", List.of(), ChoreCadence.AFTER_DONE, Set.of(DayOfWeek.MONDAY), LocalDate.of(2026, 5, 17), 1,
+                2, null, null), family))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void createTemplates_keepsTheTimeOfDayAndTheIcon() {
+        when(choreTemplateRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<ChoreTemplateResponse> created = choreService.createTemplates(new CreateChoreTemplateRequest(
+                "Fold laundry", List.of(), ChoreCadence.DAILY, null, LocalDate.of(2026, 5, 17), 1,
+                null, java.time.LocalTime.of(20, 0), "👕"), family);
+
+        assertThat(created.getFirst().timeOfDay()).isEqualTo(java.time.LocalTime.of(20, 0));
+        assertThat(created.getFirst().icon()).isEqualTo("👕");
+        assertThat(created.getFirst().repeatEveryDays()).isNull();
+    }
+
+    @Test
+    void getBoard_putsTimedChoresInTimeOrderAheadOfUntimedOnes() {
+        ChoreTemplate anytime = createChoreTemplate(family, member, "A tidy", ChoreCadence.DAILY, LocalDate.of(2026, 5, 1));
+        ChoreTemplate evening = createChoreTemplate(family, member, "B laundry", ChoreCadence.DAILY, LocalDate.of(2026, 5, 2));
+        evening.setTimeOfDay(java.time.LocalTime.of(20, 0));
+        evening.setIcon("👕");
+        ChoreTemplate morning = createChoreTemplate(family, member, "C coffee", ChoreCadence.DAILY, LocalDate.of(2026, 5, 3));
+        morning.setTimeOfDay(java.time.LocalTime.of(7, 30));
+        when(choreTemplateRepository.findActiveByFamily(family)).thenReturn(List.of(anytime, evening, morning));
+        when(chorePeriodCompletionRepository.findByTemplateIdsAndPeriod(any(), any(), any())).thenReturn(List.of());
+
+        List<ChoreBoardItemResponse> chores = choreService.getBoard(family).today().assignees().getFirst().chores();
+
+        assertThat(chores).extracting(ChoreBoardItemResponse::title).containsExactly("C coffee", "B laundry", "A tidy");
+        assertThat(chores.get(1).timeOfDay()).isEqualTo(java.time.LocalTime.of(20, 0));
+        assertThat(chores.get(1).icon()).isEqualTo("👕");
+    }
 }

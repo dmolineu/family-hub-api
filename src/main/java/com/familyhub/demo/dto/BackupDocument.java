@@ -10,6 +10,7 @@ import com.familyhub.demo.model.MealEntrySourceType;
 import com.familyhub.demo.model.MealSlotRole;
 import com.familyhub.demo.model.MealType;
 import com.familyhub.demo.model.MemberRole;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -185,8 +186,22 @@ public record BackupDocument(
             LocalDateTime archivedAt,
             @NotNull @Valid List<CompletionBackup> completions,
             /** Absent in backups taken before points existed. */
-            Integer points
+            Integer points,
+            /** AFTER_DONE only; absent in backups taken before it existed. */
+            Integer repeatEveryDays,
+            /** Absent in backups taken before times of day existed. */
+            @JsonFormat(pattern = "HH:mm") LocalTime timeOfDay,
+            /** Absent in backups taken before chore icons existed. */
+            String icon
     ) {
+        /** The shape before repeat-after-done, times of day and icons. */
+        public ChoreBackup(String ref, String title, ChoreCadence cadence, List<DayOfWeek> daysOfWeek,
+                           String assignedTo, LocalDate activeFrom, LocalDateTime archivedAt,
+                           List<CompletionBackup> completions, Integer points) {
+            this(ref, title, cadence, daysOfWeek, assignedTo, activeFrom, archivedAt, completions, points,
+                    null, null, null);
+        }
+
         /** The shape before points existed. */
         public ChoreBackup(String ref, String title, ChoreCadence cadence, List<DayOfWeek> daysOfWeek,
                            String assignedTo, LocalDate activeFrom, LocalDateTime archivedAt,

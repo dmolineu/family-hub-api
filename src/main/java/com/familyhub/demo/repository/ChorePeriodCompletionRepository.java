@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -58,4 +59,20 @@ public interface ChorePeriodCompletionRepository extends JpaRepository<ChorePeri
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from ChorePeriodCompletion c where c.choreTemplate in (select t from ChoreTemplate t where t.family = :family)")
     void deleteByFamily(@Param("family") Family family);
+
+    /**
+     * Each template's most recent completion that started before a day, as
+     * (template id, period start date) rows; templates never done before it are absent.
+     */
+    @Query("""
+            select c.choreTemplate.id, max(c.periodStartDate)
+            from ChorePeriodCompletion c
+            where c.choreTemplate.id in :templateIds
+              and c.periodStartDate < :before
+            group by c.choreTemplate.id
+            """)
+    List<Object[]> findLastCompletionStartsBefore(
+            @Param("templateIds") Collection<UUID> templateIds,
+            @Param("before") LocalDate before
+    );
 }

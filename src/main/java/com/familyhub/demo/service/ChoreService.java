@@ -57,6 +57,9 @@ public class ChoreService {
     private static final String STALE_PERIOD_MESSAGE = "Chore period is stale. Refresh and try again.";
     private static final String WHO_COMPLETED_REQUIRED_MESSAGE = "Choose who completed this chore.";
     private static final String DAYS_REQUIRE_WEEKLY_MESSAGE = "Days of the week apply to weekly chores only.";
+    private static final String GAP_REQUIRED_MESSAGE = "Choose how many days after it's done the chore comes back.";
+    private static final String GAP_ONLY_AFTER_DONE_MESSAGE =
+            "Only a chore that repeats after it's done takes a number of days.";
     private static final String PIN_REQUIRED_TO_UNTICK_MESSAGE =
             "A parent's PIN is needed to untick a chore that was already approved.";
 
@@ -71,9 +74,11 @@ public class ChoreService {
     public ChoreBoardResponse getBoard(Family family) {
         LocalDate today = familyLocalToday(family);
         List<ChoreTemplate> activeTemplates = choreTemplateRepository.findActiveByFamily(family);
+        Map<UUID, LocalDate> lastDone = lastDoneBefore(activeTemplates, today);
 
         ChoreScopeBoardResponse todayBoard = buildScopeBoard(
                 activeTemplates,
+                lastDone,
                 ChoreScope.TODAY,
                 today,
                 today,
@@ -83,6 +88,7 @@ public class ChoreService {
         LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
         ChoreScopeBoardResponse weekBoard = buildScopeBoard(
                 activeTemplates,
+                lastDone,
                 ChoreScope.THIS_WEEK,
                 today,
                 weekStart,
@@ -92,6 +98,7 @@ public class ChoreService {
         LocalDate monthStart = today.withDayOfMonth(1);
         ChoreScopeBoardResponse monthBoard = buildScopeBoard(
                 activeTemplates,
+                lastDone,
                 ChoreScope.THIS_MONTH,
                 today,
                 monthStart,
@@ -109,6 +116,7 @@ public class ChoreService {
     @Transactional
     public List<ChoreTemplateResponse> createTemplates(CreateChoreTemplateRequest request, Family family) {
         requireDaysMatchCadence(request.daysOfWeek(), request.cadence());
+        requireGapMatchesCadence(request.repeatEveryDays(), request.cadence());
         List<UUID> memberIds = request.assignedToMemberIds() == null
                 ? List.of()
                 : request.assignedToMemberIds().stream().filter(Objects::nonNull).distinct().toList();
@@ -136,7 +144,23 @@ public class ChoreService {
         template.setDaysOfWeek(copyDays(request.daysOfWeek()));
         template.setActiveFrom(request.activeFrom());
         template.setPoints(request.points());
+        template.setRepeatEveryDays(request.repeatEveryDays());
+        template.setTimeOfDay(request.timeOfDay());
+        template.setIcon(blankToNull(request.icon()));
         return template;
+    }
+
+    private static void requireGapMatchesCadence(Integer repeatEveryDays, ChoreCadence cadence) {
+        if (cadence == ChoreCadence.AFTER_DONE && repeatEveryDays == null) {
+            throw new BadRequestException(GAP_REQUIRED_MESSAGE);
+        }
+        if (cadence != ChoreCadence.AFTER_DONE && repeatEveryDays != null) {
+            throw new BadRequestException(GAP_ONLY_AFTER_DONE_MESSAGE);
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static Set<DayOfWeek> copyDays(Set<DayOfWeek> days) {
@@ -178,6 +202,21 @@ public class ChoreService {
         }
         if (request.points() != null) {
             template.setPoints(request.points());
+        }
+        if (request.repeatEveryDays() != null) {
+            template.setRepeatEveryDays(request.repeatEveryDays());
+        } else if (request.cadence() != null && request.cadence() != ChoreCadence.AFTER_DONE) {
+            // Moving off AFTER_DONE drops its gap without the caller having to say so.
+            template.setRepeatEveryDays(null);
+        }
+        requireGapMatchesCadence(template.getRepeatEveryDays(), template.getCadence());
+        if (Boolean.TRUE.equals(request.clearTimeOfDay())) {
+            template.setTimeOfDay(null);
+        } else if (request.timeOfDay() != null) {
+            template.setTimeOfDay(request.timeOfDay());
+        }
+        if (request.icon() != null) {
+            template.setIcon(blankToNull(request.icon()));
         }
 
         return toTemplateResponse(choreTemplateRepository.save(template));
@@ -297,6 +336,7 @@ public class ChoreService {
 
     private ChoreScopeBoardResponse buildScopeBoard(
             List<ChoreTemplate> activeTemplates,
+            Map<UUID, LocalDate> lastDone,
             ChoreScope scope,
             LocalDate today,
             LocalDate periodStart,
@@ -306,6 +346,7 @@ public class ChoreService {
                 .filter(template -> scopeFor(template) == scope)
                 .filter(template -> !template.getActiveFrom().isAfter(today))
                 .filter(template -> isDueOn(template, today))
+                .filter(template -> isRested(template, today, lastDone.get(template.getId())))
                 .toList();
 
         Map<UUID, ChorePeriodCompletion> completionsByTemplateId = completionsByTemplateId(
@@ -415,6 +456,7 @@ public class ChoreService {
     private Comparator<ChoreTemplate> templateComparator(Map<UUID, ChorePeriodCompletion> completionsByTemplateId) {
         return Comparator
                 .comparing((ChoreTemplate template) -> completionsByTemplateId.containsKey(template.getId()))
+                .thenComparing(ChoreTemplate::getTimeOfDay, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(
                         ChoreTemplate::getCreatedAt,
                         Comparator.nullsLast(Comparator.naturalOrder())
@@ -434,6 +476,7 @@ public class ChoreService {
             case DAILY -> ChoreScope.TODAY;
             case WEEKLY -> ChoreScope.THIS_WEEK;
             case MONTHLY -> ChoreScope.THIS_MONTH;
+            case AFTER_DONE -> ChoreScope.TODAY;
         };
     }
 
@@ -446,11 +489,41 @@ public class ChoreService {
         return !template.isDueOnSpecificDays() || template.getDaysOfWeek().contains(day.getDayOfWeek());
     }
 
+    /**
+     * An AFTER_DONE chore rests for its gap after each completion: done on the 15th with
+     * a gap of 2, it is due again on the 17th. Done today, it stays on today's board
+     * (ticked), because only completions before today count. Other chores never rest.
+     */
+    private static boolean isRested(ChoreTemplate template, LocalDate today, LocalDate lastDoneBeforeToday) {
+        if (template.getCadence() != ChoreCadence.AFTER_DONE || lastDoneBeforeToday == null) {
+            return true;
+        }
+        int gap = template.getRepeatEveryDays() == null ? 1 : template.getRepeatEveryDays();
+        return !today.isBefore(lastDoneBeforeToday.plusDays(gap));
+    }
+
+    /** The last day each AFTER_DONE template was done before today; others are not looked up. */
+    private Map<UUID, LocalDate> lastDoneBefore(List<ChoreTemplate> templates, LocalDate today) {
+        List<UUID> ids = templates.stream()
+                .filter(template -> template.getCadence() == ChoreCadence.AFTER_DONE)
+                .map(ChoreTemplate::getId)
+                .toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, LocalDate> lastDone = new java.util.HashMap<>();
+        for (Object[] row : chorePeriodCompletionRepository.findLastCompletionStartsBefore(ids, today)) {
+            lastDone.put((UUID) row[0], (LocalDate) row[1]);
+        }
+        return lastDone;
+    }
+
     private ChoreTemplate requireActiveTemplate(Family family, UUID templateId, LocalDate today) {
         ChoreTemplate template = choreTemplateRepository.findByFamilyAndId(family, templateId)
                 .orElseThrow(() -> new ResourceNotFoundException("Chore Template", templateId));
 
-        if (template.getArchivedAt() != null || template.getActiveFrom().isAfter(today) || !isDueOn(template, today)) {
+        if (template.getArchivedAt() != null || template.getActiveFrom().isAfter(today) || !isDueOn(template, today)
+                || !isRested(template, today, lastDoneBefore(List.of(template), today).get(template.getId()))) {
             throw new BadRequestException(INACTIVE_TEMPLATE_MESSAGE);
         }
 
@@ -487,7 +560,7 @@ public class ChoreService {
             return new ResolvedPeriod(ChoreScope.TODAY, today, today);
         }
         return switch (template.getCadence()) {
-            case DAILY -> new ResolvedPeriod(ChoreScope.TODAY, today, today);
+            case DAILY, AFTER_DONE -> new ResolvedPeriod(ChoreScope.TODAY, today, today);
             case WEEKLY -> {
                 LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
                 yield new ResolvedPeriod(ChoreScope.THIS_WEEK, weekStart, weekStart.plusDays(6));
@@ -539,7 +612,10 @@ public class ChoreService {
                         ? completion.getCompletedByMember().getId()
                         : null,
                 completion != null ? completion.getStatus() : null,
-                template.getPoints()
+                template.getPoints(),
+                template.getRepeatEveryDays(),
+                template.getTimeOfDay(),
+                template.getIcon()
         );
     }
 
@@ -562,7 +638,10 @@ public class ChoreService {
                 template.getArchivedAt() != null,
                 template.getCreatedAt(),
                 template.getUpdatedAt(),
-                template.getPoints()
+                template.getPoints(),
+                template.getRepeatEveryDays(),
+                template.getTimeOfDay(),
+                template.getIcon()
         );
     }
 

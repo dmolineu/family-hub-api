@@ -18,6 +18,7 @@ import com.familyhub.demo.exception.BadRequestException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
 import com.familyhub.demo.model.CalendarEvent;
 import com.familyhub.demo.model.ChoreActivity;
+import com.familyhub.demo.model.ChoreCadence;
 import com.familyhub.demo.model.ChoreCompletionStatus;
 import com.familyhub.demo.model.ChorePeriodCompletion;
 import com.familyhub.demo.model.MemberRole;
@@ -165,6 +166,12 @@ public class BackupRestoreService {
             }
         }
         for (ChoreBackup chore : document.chores()) {
+            boolean afterDone = chore.cadence() == ChoreCadence.AFTER_DONE;
+            Integer gap = chore.repeatEveryDays();
+            if (afterDone != (gap != null) || (gap != null && (gap < 1 || gap > 60))
+                    || (chore.icon() != null && chore.icon().length() > 16)) {
+                throw new BadRequestException("Chore \"" + chore.title() + "\" has a repeat, gap or icon the app can't take.");
+            }
             if (chore.assignedTo() != null && !memberRefs.contains(chore.assignedTo())) {
                 throw new BadRequestException("Chore \"" + chore.title() + "\" refers to an unknown member.");
             }
@@ -395,6 +402,9 @@ public class BackupRestoreService {
             template.setActiveFrom(backup.activeFrom());
             template.setArchivedAt(backup.archivedAt());
             template.setPoints(backup.points());
+            template.setRepeatEveryDays(backup.repeatEveryDays());
+            template.setTimeOfDay(backup.timeOfDay());
+            template.setIcon(backup.icon() == null || backup.icon().isBlank() ? null : backup.icon().trim());
             ChoreTemplate saved = choreTemplateRepository.save(template);
             byRef.put(backup.ref(), saved);
             for (CompletionBackup completionBackup : backup.completions()) {

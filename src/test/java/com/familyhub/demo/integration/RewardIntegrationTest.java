@@ -270,7 +270,112 @@ class RewardIntegrationTest {
                 .andExpect(jsonPath("$.data.rewards").value(0));
     }
 
+    // ------------------------------------------------- who a reward is for, icons
+
+    @Test
+    void aRewardCanBeOfferedToChosenMembersAndCarryAnIcon() throws Exception {
+        Family f = familyWithAKid();
+        earn(f, 30);
+
+        String body = mockMvc.perform(post("/api/rewards").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"approverMemberId": "%s", "pin": "%s", "title": "Ice cream", "points": 5,
+                                 "icon": "🍦", "memberIds": ["%s"]}""".formatted(f.momId(), MOM_PIN, f.mayaId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.icon").value("🍦"))
+                .andExpect(jsonPath("$.data.memberIds", hasSize(1)))
+                .andExpect(jsonPath("$.data.memberIds[0]").value(f.mayaId()))
+                .andReturn().getResponse().getContentAsString();
+        String iceCream = JsonPath.read(body, "$.data.id");
+
+        // Everyone sees the catalogue with who each reward is for; an everyone reward lists nobody.
+        String everyone = createReward(f, "Movie night", 20);
+        mockMvc.perform(get("/api/rewards").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data.rewards[0].memberIds[0]").value(f.mayaId()))
+                .andExpect(jsonPath("$.data.rewards[1].memberIds", hasSize(0)))
+                .andExpect(jsonPath("$.data.rewards[1].icon").doesNotExist());
+
+        // Mom cannot ask for Maya's reward; Maya can, and anyone can ask for an everyone reward.
+        earnFor(f, f.momId(), 10);
+        mockMvc.perform(post("/api/rewards/{id}/redemptions", iceCream).header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberId\": \"" + f.momId() + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("isn't offered to Mom")));
+        ask(f, iceCream, f.mayaId());
+        ask(f, everyone, f.mayaId());
+
+        // Changing the reward without memberIds offers it to everyone again.
+        mockMvc.perform(put("/api/rewards/{id}", iceCream).header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(reward(f.momId(), MOM_PIN, "Ice cream", 5)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.memberIds", hasSize(0)))
+                .andExpect(jsonPath("$.data.icon").doesNotExist());
+    }
+
+    @Test
+    void aRewardForAnotherFamilysMemberOrWithALongIconIsRefused() throws Exception {
+        Family f = familyWithAKid();
+        Family other = familyWithAKid();
+
+        mockMvc.perform(post("/api/rewards").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"approverMemberId": "%s", "pin": "%s", "title": "Ice cream", "points": 5,
+                                 "memberIds": ["%s"]}""".formatted(f.momId(), MOM_PIN, other.mayaId())))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/rewards").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"approverMemberId": "%s", "pin": "%s", "title": "Ice cream", "points": 5,
+                                 "icon": "this is not an icon"}""".formatted(f.momId(), MOM_PIN)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void backupCarriesWhoARewardIsForAndItsIcon() throws Exception {
+        Family f = familyWithAKid();
+        mockMvc.perform(post("/api/rewards").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"approverMemberId": "%s", "pin": "%s", "title": "Ice cream", "points": 5,
+                                 "icon": "🍦", "memberIds": ["%s"]}""".formatted(f.momId(), MOM_PIN, f.mayaId())))
+                .andExpect(status().isCreated());
+
+        String backup = mockMvc.perform(get("/api/backup").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.rewards[0].icon").value("🍦"))
+                .andExpect(jsonPath("$.rewards[0].members[0]").value(f.mayaId()))
+                .andReturn().getResponse().getContentAsString();
+
+        mockMvc.perform(post("/api/backup/restore").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(backup))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/rewards").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data.rewards[0].icon").value("🍦"))
+                .andExpect(jsonPath("$.data.rewards[0].memberIds[0]").value(f.mayaId()));
+
+        // A file whose reward points at a member it doesn't hold changes nothing.
+        String broken = JsonPath.parse(backup).set("$.rewards[0].members[0]", "nobody").jsonString();
+        mockMvc.perform(post("/api/backup/restore").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(broken))
+                .andExpect(status().isBadRequest());
+    }
+
     // ------------------------------------------------------------- helpers
+
+    /** Gives a member points by hand (Mom's PIN), for tests that need a parent with points. */
+    private void earnFor(Family f, String memberId, int points) throws Exception {
+        mockMvc.perform(post("/api/chores/points/adjust").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"approverMemberId": "%s", "pin": "%s", "memberId": "%s", "points": %d}"""
+                                .formatted(f.momId(), MOM_PIN, memberId, points)))
+                .andExpect(status().isOk());
+    }
 
     private record Family(String token, String momId, String mayaId) {}
 

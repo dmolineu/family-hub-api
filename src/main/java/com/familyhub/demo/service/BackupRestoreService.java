@@ -3,6 +3,7 @@ package com.familyhub.demo.service;
 import com.familyhub.demo.dto.BackupDocument;
 import com.familyhub.demo.dto.BackupDocument.CategoryBackup;
 import com.familyhub.demo.dto.BackupDocument.ChoreBackup;
+import com.familyhub.demo.dto.RewardBackup;
 import com.familyhub.demo.dto.BackupDocument.ActivityBackup;
 import com.familyhub.demo.dto.BackupDocument.CompletionBackup;
 import com.familyhub.demo.dto.BackupDocument.EventBackup;
@@ -124,7 +125,7 @@ public class BackupRestoreService {
         // writing them again could double what Google already holds.
         int themePacks = themePackService.replaceAll(document.themePacks(), family);
         int avatarPacks = avatarPackService.replaceAll(document.avatarPacks(), family);
-        int rewards = rewardService.replaceAll(document.rewards(), family);
+        int rewards = rewardService.replaceAll(document.rewards(), family, members);
         int followedTeams = sportsTeamService.replaceAll(document.followedTeams(), family, members);
 
         return new RestoreSummary(
@@ -156,6 +157,13 @@ public class BackupRestoreService {
         Set<String> memberRefs = new HashSet<>();
         document.members().forEach(m -> memberRefs.add(m.ref()));
 
+        for (RewardBackup reward : document.rewards() == null ? List.<RewardBackup>of() : document.rewards()) {
+            for (String ref : reward.members() == null ? List.<String>of() : reward.members()) {
+                if (!memberRefs.contains(ref)) {
+                    throw new BadRequestException("Reward \"" + reward.title() + "\" refers to an unknown member.");
+                }
+            }
+        }
         for (ChoreBackup chore : document.chores()) {
             if (chore.assignedTo() != null && !memberRefs.contains(chore.assignedTo())) {
                 throw new BadRequestException("Chore \"" + chore.title() + "\" refers to an unknown member.");

@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -97,7 +98,7 @@ public class RewardService {
         parentPinService.verify(family, request.approverMemberId(), request.pin());
         Reward reward = new Reward();
         reward.setFamily(family);
-        apply(reward, request);
+        apply(reward, request, family);
         Reward saved = rewardRepository.save(reward);
         log.info("Reward created, rewardId={}, familyId={}", saved.getId(), family.getId());
         return RewardResponse.toDto(saved);
@@ -114,7 +115,7 @@ public class RewardService {
     public RewardResponse update(Family family, UUID rewardId, RewardRequest request) {
         Reward reward = onOffer(family, rewardId);
         parentPinService.verify(family, request.approverMemberId(), request.pin());
-        apply(reward, request);
+        apply(reward, request, family);
         return RewardResponse.toDto(rewardRepository.save(reward));
     }
 
@@ -137,12 +138,16 @@ public class RewardService {
      * A member asks for a reward. Its points are held until a parent decides, so the
      * same points cannot be asked for twice.
      *
-     * @throws ConflictException when the member's points, less those already held, do not cover it (409)
+     * @throws BadRequestException when the reward is offered to other members only (400)
+     * @throws ConflictException   when the member's points, less those already held, do not cover it (409)
      */
     @Transactional
     public RedemptionResponse ask(Family family, UUID rewardId, RedemptionAskRequest request) {
         Reward reward = onOffer(family, rewardId);
         FamilyMember member = member(family, request.memberId());
+        if (!reward.isOfferedTo(member)) {
+            throw new BadRequestException("%s isn't offered to %s.".formatted(reward.getTitle(), member.getName()));
+        }
         int available = choreActivityRepository.sumPoints(member) - redemptionRepository.sumPendingPoints(member);
         if (available < reward.getPoints()) {
             throw new ConflictException("%s has %d points left; %s costs %d.".formatted(
@@ -248,10 +253,11 @@ public class RewardService {
 
     // ------------------------------------------------------------------ backup
 
-    /** The rewards on offer, for the backup file. */
+    /** The rewards on offer, for the backup file; members are named by their ids as refs. */
     public List<RewardBackup> exportAll(Family family) {
         return rewardRepository.findByFamilyAndArchivedAtIsNullOrderByPointsAscTitleAsc(family).stream()
-                .map(r -> new RewardBackup(r.getTitle(), r.getDescription(), r.getPoints()))
+                .map(r -> new RewardBackup(r.getTitle(), r.getDescription(), r.getPoints(), r.getIcon(),
+                        r.getMembers().stream().map(m -> m.getId().toString()).sorted().toList()))
                 .toList();
     }
 
@@ -263,6 +269,17 @@ public class RewardService {
      */
     @Transactional
     public int replaceAll(List<RewardBackup> backups, Family family) {
+        return replaceAll(backups, family, Map.of());
+    }
+
+    /**
+     * Replaces the shop with a backup's, offering each reward to the members its refs name.
+     *
+     * @param members the restored members by their ref in the file
+     * @throws BadRequestException for a reward the API itself would refuse, or a ref the file doesn't hold
+     */
+    @Transactional
+    public int replaceAll(List<RewardBackup> backups, Family family, Map<String, FamilyMember> members) {
         redemptionRepository.deleteByFamily(family);
         rewardRepository.deleteByFamily(family);
         if (backups == null || backups.isEmpty()) {
@@ -271,7 +288,8 @@ public class RewardService {
         for (RewardBackup backup : backups) {
             String title = backup.title() == null ? "" : backup.title().trim();
             if (title.isEmpty() || title.length() > 60 || backup.points() < 1 || backup.points() > 10_000
-                    || (backup.description() != null && backup.description().length() > 200)) {
+                    || (backup.description() != null && backup.description().length() > 200)
+                    || (backup.icon() != null && backup.icon().length() > 16)) {
                 throw new BadRequestException("The backup holds a reward the shop cannot take: \"" + title + "\"");
             }
             Reward reward = new Reward();
@@ -279,6 +297,14 @@ public class RewardService {
             reward.setTitle(title);
             reward.setDescription(blankToNull(backup.description()));
             reward.setPoints(backup.points());
+            reward.setIcon(blankToNull(backup.icon()));
+            for (String ref : backup.members() == null ? List.<String>of() : backup.members()) {
+                FamilyMember member = members.get(ref);
+                if (member == null) {
+                    throw new BadRequestException("Reward \"" + title + "\" refers to an unknown member.");
+                }
+                reward.getMembers().add(member);
+            }
             rewardRepository.save(reward);
         }
         return backups.size();
@@ -310,10 +336,23 @@ public class RewardService {
         redemptionRepository.save(redemption);
     }
 
-    private static void apply(Reward reward, RewardRequest request) {
+    /**
+     * Copies a request onto a reward. Every chosen member is checked before anything
+     * changes, so a member of another family changes nothing.
+     */
+    private void apply(Reward reward, RewardRequest request, Family family) {
+        Set<FamilyMember> chosen = new HashSet<>();
+        if (request.memberIds() != null) {
+            for (UUID memberId : new LinkedHashSet<>(request.memberIds())) {
+                chosen.add(member(family, memberId));
+            }
+        }
         reward.setTitle(request.title().trim());
         reward.setDescription(blankToNull(request.description()));
         reward.setPoints(request.points());
+        reward.setIcon(blankToNull(request.icon()));
+        reward.getMembers().clear();
+        reward.getMembers().addAll(chosen);
     }
 
     private static String blankToNull(String value) {

@@ -141,6 +141,26 @@ public class FamilyMemberService {
         return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
     }
 
+    /**
+     * Puts a hat on a member's picture, or (null or blank) takes it off.
+     *
+     * @throws AccessDeniedException for a member of another family
+     * @throws BadRequestException   for a hat the app doesn't draw
+     */
+    @Transactional
+    public FamilyMemberResponse setHat(Family family, UUID familyMemberId, String hat) {
+        FamilyMember member = findById(familyMemberId);
+        if (!isMemberOfFamily(family, member)) {
+            throw new AccessDeniedException("Unauthorized");
+        }
+        String trimmed = hat == null || hat.isBlank() ? null : hat.trim();
+        if (!MemberHats.isKnown(trimmed)) {
+            throw new BadRequestException("No hat called \"" + trimmed + "\"");
+        }
+        member.setHat(trimmed);
+        return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
+    }
+
     /** A theme trimmed to null when blank, checked to be a look or one of the family's packs. */
     private String checkedTheme(Family family, String theme) {
         String trimmed = theme == null || theme.isBlank() ? null : theme.trim();

@@ -46,6 +46,10 @@ public class FamilyMember {
     @Column(name = "night_theme", length = 100)
     private String nightTheme;
 
+    /** A hat worn over their picture (see MemberHats); null for none. */
+    @Column(name = "hat", length = 20)
+    private String hat;
+
     /** Where the member is listed in their family, from 0; new members go last. */
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;

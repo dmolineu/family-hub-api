@@ -162,12 +162,20 @@ public record BackupDocument(
             /** {@code builtin:<id>} or {@code pack:<name>}; absent before members had their own look. */
             String theme,
             /** Their look after sunset; absent before members had a night look. */
-            String nightTheme
+            String nightTheme,
+            /** Absent before hats; a hat the app no longer draws is dropped on restore. */
+            String hat
     ) {
+        /** The shape before hats. */
+        public MemberBackup(String ref, String name, FamilyColor color, String avatarUrl, String email,
+                            MemberBirthday birthday, MemberRole role, String theme, String nightTheme) {
+            this(ref, name, color, avatarUrl, email, birthday, role, theme, nightTheme, null);
+        }
+
         /** The shape before members had a night look. */
         public MemberBackup(String ref, String name, FamilyColor color, String avatarUrl, String email,
                             MemberBirthday birthday, MemberRole role, String theme) {
-            this(ref, name, color, avatarUrl, email, birthday, role, theme, null);
+            this(ref, name, color, avatarUrl, email, birthday, role, theme, null, null);
         }
 
         /** The shape before members had their own look. */

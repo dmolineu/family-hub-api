@@ -5,6 +5,7 @@ import com.familyhub.demo.dto.FamilyMemberRequest;
 import com.familyhub.demo.dto.FamilyMemberResponse;
 import com.familyhub.demo.dto.MemberPinRequest;
 import com.familyhub.demo.dto.MemberRoleRequest;
+import com.familyhub.demo.dto.MemberHatRequest;
 import com.familyhub.demo.dto.MemberThemeRequest;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.service.FamilyMemberService;
@@ -104,6 +105,16 @@ public class FamilyMemberController {
     ) {
         return ResponseEntity.ok(new ApiResponse<>(
                 familyMemberService.setNightTheme(family, id, request.theme()), "Night theme updated"));
+    }
+
+    /** Puts a hat on this member's picture, or (null) takes it off. */
+    @PutMapping("/{id}/hat")
+    public ResponseEntity<ApiResponse<FamilyMemberResponse>> setHat(
+            @AuthenticationPrincipal Family family,
+            @PathVariable UUID id,
+            @Valid @RequestBody MemberHatRequest request
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(familyMemberService.setHat(family, id, request.hat()), "Hat updated"));
     }
 
     /** Sets a parent's own PIN; needs the family password. */

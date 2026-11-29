@@ -241,6 +241,7 @@ public class BackupRestoreService {
             // names are not checked here: the packs arrive in the same restore.
             member.setTheme(MemberThemes.isWellFormed(backup.theme()) ? backup.theme() : null);
             member.setNightTheme(MemberThemes.isWellFormed(backup.nightTheme()) ? backup.nightTheme() : null);
+            member.setHat(MemberHats.isKnown(backup.hat()) ? backup.hat() : null);
             if (backup.role() != null) {
                 member.setRole(backup.role());
             }

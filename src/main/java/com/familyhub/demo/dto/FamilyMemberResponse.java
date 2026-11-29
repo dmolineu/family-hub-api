@@ -18,8 +18,17 @@ public record FamilyMemberResponse(
         /** {@code builtin:<id>} or {@code pack:<name>}; null for the screen's own look. */
         String theme,
         /** Their look after sunset, in the same forms; null keeps {@code theme} on at night. */
-        String nightTheme
+        String nightTheme,
+        /** A hat worn over their picture; null for none. */
+        String hat
 ) {
+    /** The shape before hats. */
+    public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
+                                MemberBirthday birthday, MemberRole role, boolean hasPin, String theme,
+                                String nightTheme) {
+        this(id, name, color, email, avatarUrl, birthday, role, hasPin, theme, nightTheme, null);
+    }
+
     /** The shape before members had a night look. */
     public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
                                 MemberBirthday birthday, MemberRole role, boolean hasPin, String theme) {
@@ -55,7 +64,8 @@ public record FamilyMemberResponse(
                 familyMember.getRole(),
                 familyMember.hasPin(),
                 familyMember.getTheme(),
-                familyMember.getNightTheme()
+                familyMember.getNightTheme(),
+                familyMember.getHat()
         );
     }
 }

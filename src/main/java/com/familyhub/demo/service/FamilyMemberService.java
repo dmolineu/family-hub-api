@@ -115,6 +115,34 @@ public class FamilyMemberService {
         if (!isMemberOfFamily(family, member)) {
             throw new AccessDeniedException("Unauthorized");
         }
+        String trimmed = checkedTheme(family, theme);
+        member.setTheme(trimmed);
+        log.info("Member theme set, memberId={}, familyId={}, theme={}", familyMemberId, family.getId(), trimmed);
+        return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
+    }
+
+    /**
+     * Sets the look a member's screen switches to after sunset, in the same forms as
+     * their day look; null or blank keeps the day look on at night. The day look is
+     * left as it is.
+     *
+     * @throws AccessDeniedException for a member of another family
+     * @throws BadRequestException   when the theme is malformed or names no pack the family has
+     */
+    @Transactional
+    public FamilyMemberResponse setNightTheme(Family family, UUID familyMemberId, String theme) {
+        FamilyMember member = findById(familyMemberId);
+        if (!isMemberOfFamily(family, member)) {
+            throw new AccessDeniedException("Unauthorized");
+        }
+        String trimmed = checkedTheme(family, theme);
+        member.setNightTheme(trimmed);
+        log.info("Member night theme set, memberId={}, familyId={}, theme={}", familyMemberId, family.getId(), trimmed);
+        return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
+    }
+
+    /** A theme trimmed to null when blank, checked to be a look or one of the family's packs. */
+    private String checkedTheme(Family family, String theme) {
         String trimmed = theme == null || theme.isBlank() ? null : theme.trim();
         if (trimmed != null) {
             if (!MemberThemes.isWellFormed(trimmed)) {
@@ -126,9 +154,7 @@ public class FamilyMemberService {
                 }
             });
         }
-        member.setTheme(trimmed);
-        log.info("Member theme set, memberId={}, familyId={}, theme={}", familyMemberId, family.getId(), trimmed);
-        return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
+        return trimmed;
     }
 
     // -- Helper methods --

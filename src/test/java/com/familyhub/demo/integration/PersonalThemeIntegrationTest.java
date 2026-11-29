@@ -185,4 +185,64 @@ class PersonalThemeIntegrationTest {
                 .andExpect(jsonPath("$.data.themeRevertMinutes").value(60))
                 .andExpect(jsonPath("$.data.members[?(@.name == 'Maya')].theme").value("builtin:sunrise"));
     }
+
+    // ------------------------------------------------------------ night look
+
+    private org.springframework.test.web.servlet.ResultActions setNightTheme(Family f, String memberId, String json)
+            throws Exception {
+        return mockMvc.perform(put("/api/family/members/{id}/night-theme", memberId)
+                .header("Authorization", auth(f))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"theme\": " + json + "}"));
+    }
+
+    @Test
+    void aMemberCanHaveANightLookBesideTheirDayLook() throws Exception {
+        Family f = register();
+        importPack(f, "Chiefs (night)");
+        setTheme(f, f.mayaId(), "\"builtin:sunrise\"").andExpect(status().isOk());
+
+        setNightTheme(f, f.mayaId(), "\"pack:Chiefs (night)\"")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.theme").value("builtin:sunrise"))
+                .andExpect(jsonPath("$.data.nightTheme").value("pack:Chiefs (night)"));
+        mockMvc.perform(get("/api/family").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data.members[?(@.name == 'Maya')].nightTheme").value("pack:Chiefs (night)"));
+
+        // Setting the day look leaves the night look alone; null clears only the night look.
+        setTheme(f, f.mayaId(), "\"builtin:midnight\"")
+                .andExpect(jsonPath("$.data.nightTheme").value("pack:Chiefs (night)"));
+        setNightTheme(f, f.mayaId(), "null")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nightTheme").value(nullValue()))
+                .andExpect(jsonPath("$.data.theme").value("builtin:midnight"));
+    }
+
+    @Test
+    void aNightLookFollowsTheSameRulesAsTheDayLook() throws Exception {
+        Family f = register();
+        Family theirs = register();
+        setNightTheme(f, f.mayaId(), "\"pack:Nope\"").andExpect(status().isBadRequest());
+        setNightTheme(f, f.mayaId(), "\"rainbow\"").andExpect(status().isBadRequest());
+        setNightTheme(theirs, f.mayaId(), "\"builtin:midnight\"").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void aBackupCarriesEachMembersNightLook() throws Exception {
+        Family f = register();
+        setNightTheme(f, f.mayaId(), "\"builtin:midnight\"").andExpect(status().isOk());
+
+        String backup = mockMvc.perform(get("/api/backup").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.members[?(@.name == 'Maya')].nightTheme").value("builtin:midnight"))
+                .andReturn().getResponse().getContentAsString();
+
+        Family other = register();
+        mockMvc.perform(post("/api/backup/restore")
+                        .header("Authorization", auth(other))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(backup))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/family").header("Authorization", auth(other)))
+                .andExpect(jsonPath("$.data.members[?(@.name == 'Maya')].nightTheme").value("builtin:midnight"));
+    }
 }

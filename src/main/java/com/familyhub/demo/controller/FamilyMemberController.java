@@ -95,6 +95,17 @@ public class FamilyMemberController {
                 familyMemberService.setTheme(family, id, request.theme()), "Theme updated"));
     }
 
+    /** Picks the look this member's screen switches to after sunset; null keeps their day look on. */
+    @PutMapping("/{id}/night-theme")
+    public ResponseEntity<ApiResponse<FamilyMemberResponse>> setNightTheme(
+            @AuthenticationPrincipal Family family,
+            @PathVariable UUID id,
+            @Valid @RequestBody MemberThemeRequest request
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(
+                familyMemberService.setNightTheme(family, id, request.theme()), "Night theme updated"));
+    }
+
     /** Sets a parent's own PIN; needs the family password. */
     @PutMapping("/{id}/pin")
     public ResponseEntity<Void> setPin(

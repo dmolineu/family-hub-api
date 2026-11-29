@@ -16,8 +16,16 @@ public record FamilyMemberResponse(
         MemberRole role,
         boolean hasPin,
         /** {@code builtin:<id>} or {@code pack:<name>}; null for the screen's own look. */
-        String theme
+        String theme,
+        /** Their look after sunset, in the same forms; null keeps {@code theme} on at night. */
+        String nightTheme
 ) {
+    /** The shape before members had a night look. */
+    public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
+                                MemberBirthday birthday, MemberRole role, boolean hasPin, String theme) {
+        this(id, name, color, email, avatarUrl, birthday, role, hasPin, theme, null);
+    }
+
     /** The shape before members had their own look. */
     public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
                                 MemberBirthday birthday, MemberRole role, boolean hasPin) {
@@ -46,7 +54,8 @@ public record FamilyMemberResponse(
                 familyMember.getBirthday(),
                 familyMember.getRole(),
                 familyMember.hasPin(),
-                familyMember.getTheme()
+                familyMember.getTheme(),
+                familyMember.getNightTheme()
         );
     }
 }

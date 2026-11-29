@@ -106,7 +106,7 @@ public class BackupExportService {
         return familyMemberRepository.findByFamily(family).stream()
                 // Never the PIN hash: backups carry no credentials.
                 .map(m -> new MemberBackup(ref(m.getId()), m.getName(), m.getColor(), m.getAvatarUrl(), m.getEmail(),
-                        m.getBirthday(), m.getRole(), m.getTheme()))
+                        m.getBirthday(), m.getRole(), m.getTheme(), m.getNightTheme()))
                 .toList();
     }
 

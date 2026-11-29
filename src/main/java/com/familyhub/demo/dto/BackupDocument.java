@@ -160,8 +160,16 @@ public record BackupDocument(
             /** Absent in backups taken before roles existed: existing members keep theirs. */
             MemberRole role,
             /** {@code builtin:<id>} or {@code pack:<name>}; absent before members had their own look. */
-            String theme
+            String theme,
+            /** Their look after sunset; absent before members had a night look. */
+            String nightTheme
     ) {
+        /** The shape before members had a night look. */
+        public MemberBackup(String ref, String name, FamilyColor color, String avatarUrl, String email,
+                            MemberBirthday birthday, MemberRole role, String theme) {
+            this(ref, name, color, avatarUrl, email, birthday, role, theme, null);
+        }
+
         /** The shape before members had their own look. */
         public MemberBackup(String ref, String name, FamilyColor color, String avatarUrl, String email,
                             MemberBirthday birthday, MemberRole role) {

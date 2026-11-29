@@ -42,6 +42,10 @@ public class FamilyMember {
     @Column(name = "theme", length = 100)
     private String theme;
 
+    /** Their look after sunset, in the same forms as {@code theme}; null keeps the day look on. */
+    @Column(name = "night_theme", length = 100)
+    private String nightTheme;
+
     /** Where the member is listed in their family, from 0; new members go last. */
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;

@@ -38,7 +38,8 @@ import java.util.UUID;
 
 /**
  * Play time bought with chore points (plan PLAN-2026-11-29-games.md), 1 point per 2
- * minutes unless a parent sets another price. A session is one
+ * minutes unless a parent sets another price. Parents play free and unlimited; their
+ * sessions still get a 0-point GAMES line, so the log shows all play time. A session is one
  * transaction: the limits a parent switched on are checked for kids (never for parents),
  * then the points are spent as a GAMES line in the points log. Ending early refunds
  * nothing. A session's end is the server's {@code endsAt}, so no screen can stretch it.
@@ -127,16 +128,19 @@ public class GameService {
                 .anyMatch(session -> session.getMember().getId().equals(member.getId()))) {
             throw new ConflictException(member.getName() + " is already playing.");
         }
-        int cost = minutes / s.getBlockMinutes() * s.getPointsPerBlock();
-        if (member.getRole() == MemberRole.KID) {
+        // Parents play free (user, 2026-11-29); kids pay by the block.
+        boolean kid = member.getRole() == MemberRole.KID;
+        int cost = kid ? minutes / s.getBlockMinutes() * s.getPointsPerBlock() : 0;
+        if (kid) {
             if (cost > s.getMaxPointsPerSession()) {
                 throw new ConflictException("%s can spend at most %d points on one session; %d minutes cost %d."
                         .formatted(member.getName(), s.getMaxPointsPerSession(), minutes, cost));
             }
             checkKidLimits(family, s, member, minutes, now, request);
         }
-        int free = choreActivityRepository.sumPoints(member) - rewardRedemptionRepository.sumPendingPoints(member);
-        if (free < cost) {
+        int free = cost == 0 ? 0
+                : choreActivityRepository.sumPoints(member) - rewardRedemptionRepository.sumPendingPoints(member);
+        if (cost > 0 && free < cost) {
             throw new ConflictException("%s has %d points free; %d minutes cost %d."
                     .formatted(member.getName(), Math.max(free, 0), minutes, cost));
         }

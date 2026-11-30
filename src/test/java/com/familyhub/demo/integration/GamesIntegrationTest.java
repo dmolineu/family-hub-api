@@ -128,6 +128,22 @@ class GamesIntegrationTest {
     }
 
     @Test
+    void parentsPlayFreeAndStillShowInTheLog() throws Exception {
+        Family f = familyWithAKid();
+
+        start(f, f.momId(), 90, null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.points").value(0));
+        assertThat(points(f, f.momId())).isZero();
+        mockMvc.perform(post("/api/chores/activity").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(unlock(f.momId(), MOM_PIN)))
+                .andExpect(jsonPath("$.data[0].kind").value("GAMES"))
+                .andExpect(jsonPath("$.data[0].memberName").value("Mom"))
+                .andExpect(jsonPath("$.data[0].points").value(0));
+    }
+
+    @Test
     void changingTheSettingsNeedsAParentsPin() throws Exception {
         Family f = familyWithAKid();
         mockMvc.perform(put("/api/games/settings").header("Authorization", auth(f))

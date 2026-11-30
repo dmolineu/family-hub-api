@@ -1,5 +1,7 @@
-# Stage 1: Build the JAR
-FROM eclipse-temurin:21 AS build
+# Stage 1: Build the JAR, on the build machine's own chip: the JAR is the same for every
+# platform, so only stage 2 is built per platform (an arm64 build would otherwise run
+# Maven under emulation, most of the image build's time).
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21 AS build
 WORKDIR /app
 
 # Copy mvn wrapper from repo (one source of truth)

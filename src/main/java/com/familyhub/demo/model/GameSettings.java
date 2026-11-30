@@ -25,7 +25,8 @@ public class GameSettings {
 
     private boolean enabled = true;
     private int pointsPerBlock = 1;
-    private int blockMinutes = 3;
+    /** 1 point per 2 minutes by default (user, 2026-11-29). */
+    private int blockMinutes = 2;
     private boolean allowedHoursEnabled;
     private LocalTime allowedFrom;
     private LocalTime allowedUntil;

@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Play time bought with points: 1 point per 3 minutes by default, limits a parent can
+ * Play time bought with points: 1 point per 2 minutes by default, limits a parent can
  * switch on (allowed hours, a daily cap, chores first, a PIN to start), none of which
  * apply to parents.
  */
@@ -45,13 +45,13 @@ class GamesIntegrationTest {
     private MockMvc mockMvc;
 
     @Test
-    void settingsStartOnWithOnePointPerThreeMinutesAndNoLimits() throws Exception {
+    void settingsStartOnWithOnePointPerTwoMinutesAndNoLimits() throws Exception {
         Family f = familyWithAKid();
         mockMvc.perform(get("/api/games/settings").header("Authorization", auth(f)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.enabled").value(true))
                 .andExpect(jsonPath("$.data.pointsPerBlock").value(1))
-                .andExpect(jsonPath("$.data.blockMinutes").value(3))
+                .andExpect(jsonPath("$.data.blockMinutes").value(2))
                 .andExpect(jsonPath("$.data.allowedHoursEnabled").value(false))
                 .andExpect(jsonPath("$.data.dailyCapEnabled").value(false))
                 .andExpect(jsonPath("$.data.choresFirst").value(false))
@@ -61,19 +61,19 @@ class GamesIntegrationTest {
     @Test
     void aKidBuysPlayTimeAndThePointsAreSpentInTheLog() throws Exception {
         Family f = familyWithAKid();
-        give(f, f.mayaId(), 12);
+        give(f, f.mayaId(), 20);
 
         String body = start(f, f.mayaId(), 30, "memory-match")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.memberId").value(f.mayaId()))
                 .andExpect(jsonPath("$.data.minutes").value(30))
-                .andExpect(jsonPath("$.data.points").value(10))
+                .andExpect(jsonPath("$.data.points").value(15))
                 .andExpect(jsonPath("$.data.game").value("memory-match"))
                 .andExpect(jsonPath("$.data.endsAt").exists())
                 .andReturn().getResponse().getContentAsString();
         String sessionId = JsonPath.read(body, "$.data.id");
 
-        assertThat(points(f, f.mayaId())).isEqualTo(2);
+        assertThat(points(f, f.mayaId())).isEqualTo(5);
         mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
                 .andExpect(jsonPath("$.data", hasSize(1)))
                 .andExpect(jsonPath("$.data[0].id").value(sessionId));
@@ -82,15 +82,15 @@ class GamesIntegrationTest {
                         .content(unlock(f.momId(), MOM_PIN)))
                 .andExpect(jsonPath("$.data[0].kind").value("GAMES"))
                 .andExpect(jsonPath("$.data[0].choreTitle").value("Games, 30 min"))
-                .andExpect(jsonPath("$.data[0].points").value(-10));
+                .andExpect(jsonPath("$.data[0].points").value(-15));
 
         // One session at a time; ending early refunds nothing.
-        start(f, f.mayaId(), 3, null).andExpect(status().isConflict());
+        start(f, f.mayaId(), 2, null).andExpect(status().isConflict());
         mockMvc.perform(post("/api/games/sessions/{id}/end", sessionId).header("Authorization", auth(f)))
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
                 .andExpect(jsonPath("$.data", hasSize(0)));
-        assertThat(points(f, f.mayaId())).isEqualTo(2);
+        assertThat(points(f, f.mayaId())).isEqualTo(5);
     }
 
     @Test
@@ -98,12 +98,12 @@ class GamesIntegrationTest {
         Family f = familyWithAKid();
         give(f, f.mayaId(), 4);
 
-        start(f, f.mayaId(), 10, null).andExpect(status().isBadRequest());
+        start(f, f.mayaId(), 5, null).andExpect(status().isBadRequest());
         start(f, f.mayaId(), 0, null).andExpect(status().isBadRequest());
-        start(f, f.mayaId(), 15, null)
+        start(f, f.mayaId(), 10, null)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message", containsString("Maya has 4 points")));
-        start(f, f.mayaId(), 12, null).andExpect(status().isCreated());
+        start(f, f.mayaId(), 8, null).andExpect(status().isCreated());
         assertThat(points(f, f.mayaId())).isZero();
     }
 
@@ -136,13 +136,13 @@ class GamesIntegrationTest {
         give(f, f.momId(), 100);
         saveSettings(f, "\"dailyCapEnabled\": true, \"dailyCapMinutes\": 30");
 
-        String first = JsonPath.read(start(f, f.mayaId(), 21, null).andExpect(status().isCreated())
+        String first = JsonPath.read(start(f, f.mayaId(), 20, null).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(), "$.data.id");
         endSession(f, first);
         start(f, f.mayaId(), 12, null)
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message", containsString("9 more minutes")));
-        start(f, f.mayaId(), 9, null).andExpect(status().isCreated());
+                .andExpect(jsonPath("$.message", containsString("10 more minutes")));
+        start(f, f.mayaId(), 10, null).andExpect(status().isCreated());
 
         // Parents have no limits.
         start(f, f.momId(), 60, null).andExpect(status().isCreated());
@@ -159,15 +159,15 @@ class GamesIntegrationTest {
         saveSettings(f, "\"allowedHoursEnabled\": true, \"allowedFrom\": \"%s\", \"allowedUntil\": \"%s\""
                 .formatted(closedFrom, closedUntil));
 
-        start(f, f.mayaId(), 15, null)
+        start(f, f.mayaId(), 10, null)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message", containsString("Games open at")));
-        start(f, f.momId(), 15, null).andExpect(status().isCreated());
+        start(f, f.momId(), 10, null).andExpect(status().isCreated());
 
         // A window around now lets her play.
         saveSettings(f, "\"allowedHoursEnabled\": true, \"allowedFrom\": \"%s\", \"allowedUntil\": \"%s\""
                 .formatted(now.minusHours(1).format(HH_MM), now.plusHours(2).format(HH_MM)));
-        start(f, f.mayaId(), 15, null).andExpect(status().isCreated());
+        start(f, f.mayaId(), 10, null).andExpect(status().isCreated());
     }
 
     @Test
@@ -183,7 +183,7 @@ class GamesIntegrationTest {
                 .andReturn().getResponse().getContentAsString(), "$.data[0].id");
         saveSettings(f, "\"choresFirst\": true, \"pinToStart\": true");
 
-        start(f, f.mayaId(), 15, null)
+        start(f, f.mayaId(), 10, null)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message", containsString("chores")));
 
@@ -196,12 +196,12 @@ class GamesIntegrationTest {
                 .andExpect(status().isOk());
 
         // Chores done (waiting for approval counts); now the PIN is what's missing.
-        start(f, f.mayaId(), 15, null)
+        start(f, f.mayaId(), 10, null)
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"memberId": "%s", "minutes": 15, "approverMemberId": "%s", "pin": "%s"}"""
+                                {"memberId": "%s", "minutes": 10, "approverMemberId": "%s", "pin": "%s"}"""
                                 .formatted(f.mayaId(), f.momId(), MOM_PIN)))
                 .andExpect(status().isCreated());
     }
@@ -211,7 +211,7 @@ class GamesIntegrationTest {
         Family f = familyWithAKid();
         give(f, f.mayaId(), 100);
         saveSettings(f, "\"enabled\": false");
-        start(f, f.mayaId(), 15, null).andExpect(status().isConflict());
+        start(f, f.mayaId(), 10, null).andExpect(status().isConflict());
     }
 
     @Test
@@ -219,8 +219,8 @@ class GamesIntegrationTest {
         Family f = familyWithAKid();
         Family other = familyWithAKid();
         give(f, f.mayaId(), 100);
-        start(other, f.mayaId(), 15, null).andExpect(status().isNotFound());
-        String mine = JsonPath.read(start(f, f.mayaId(), 15, null).andReturn().getResponse().getContentAsString(),
+        start(other, f.mayaId(), 10, null).andExpect(status().isNotFound());
+        String mine = JsonPath.read(start(f, f.mayaId(), 10, null).andReturn().getResponse().getContentAsString(),
                 "$.data.id");
         mockMvc.perform(post("/api/games/sessions/{id}/end", mine).header("Authorization", auth(other)))
                 .andExpect(status().isNotFound());

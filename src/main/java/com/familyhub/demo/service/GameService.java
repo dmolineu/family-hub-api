@@ -37,7 +37,8 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Play time bought with chore points (plan PLAN-2026-11-29-games.md). A session is one
+ * Play time bought with chore points (plan PLAN-2026-11-29-games.md), 1 point per 2
+ * minutes unless a parent sets another price. A session is one
  * transaction: the limits a parent switched on are checked for kids (never for parents),
  * then the points are spent as a GAMES line in the points log. Ending early refunds
  * nothing. A session's end is the server's {@code endsAt}, so no screen can stretch it.

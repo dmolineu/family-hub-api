@@ -20,5 +20,7 @@ public enum ChoreActivityKind {
      * A parent gave or took away points by hand (a carried-over balance, a bonus, a
      * penalty); carries the change, positive or negative, and no chore.
      */
-    ADJUSTED
+    ADJUSTED,
+    /** Play time bought in the games; carries the points spent (negative), no chore. */
+    GAMES
 }

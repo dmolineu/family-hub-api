@@ -1,0 +1,243 @@
+package com.familyhub.demo.service;
+
+import com.familyhub.demo.dto.ChoreAssigneeGroupResponse;
+import com.familyhub.demo.dto.GameSessionRequest;
+import com.familyhub.demo.dto.GameSessionResponse;
+import com.familyhub.demo.dto.GameSettingsRequest;
+import com.familyhub.demo.dto.GameSettingsResponse;
+import com.familyhub.demo.exception.BadRequestException;
+import com.familyhub.demo.exception.ConflictException;
+import com.familyhub.demo.exception.ResourceNotFoundException;
+import com.familyhub.demo.model.ChoreActivityKind;
+import com.familyhub.demo.model.Family;
+import com.familyhub.demo.model.FamilyMember;
+import com.familyhub.demo.model.GameSession;
+import com.familyhub.demo.model.GameSettings;
+import com.familyhub.demo.model.MemberRole;
+import com.familyhub.demo.repository.ChoreActivityRepository;
+import com.familyhub.demo.repository.FamilyMemberRepository;
+import com.familyhub.demo.repository.GameSessionRepository;
+import com.familyhub.demo.repository.GameSettingsRepository;
+import com.familyhub.demo.repository.RewardRedemptionRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * Play time bought with chore points (plan PLAN-2026-11-29-games.md). A session is one
+ * transaction: the limits a parent switched on are checked for kids (never for parents),
+ * then the points are spent as a GAMES line in the points log. Ending early refunds
+ * nothing. A session's end is the server's {@code endsAt}, so no screen can stretch it.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class GameService {
+    /** The longest session sold at once. */
+    static final int MAX_MINUTES = 180;
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
+
+    private final GameSettingsRepository settingsRepository;
+    private final GameSessionRepository sessionRepository;
+    private final FamilyMemberRepository familyMemberRepository;
+    private final ChoreActivityRepository choreActivityRepository;
+    private final RewardRedemptionRepository rewardRedemptionRepository;
+    private final ChoreActivityLog choreActivityLog;
+    private final ChoreService choreService;
+    private final ParentPinService parentPinService;
+    private final Clock clock;
+
+    /** The family's settings, or the defaults when a parent never changed them. */
+    public GameSettingsResponse settings(Family family) {
+        return GameSettingsResponse.toDto(settingsOf(family));
+    }
+
+    /**
+     * Changes the settings fields the request carries, after a parent's PIN.
+     *
+     * @throws AccessDeniedException for a kid, a wrong PIN or a locked PIN (403)
+     * @throws BadRequestException   for allowed hours switched on without both times (400)
+     */
+    @Transactional
+    public GameSettingsResponse updateSettings(Family family, GameSettingsRequest request) {
+        parentPinService.verify(family, request.approverMemberId(), request.pin());
+        GameSettings s = settingsOf(family);
+        if (request.enabled() != null) s.setEnabled(request.enabled());
+        if (request.pointsPerBlock() != null) s.setPointsPerBlock(request.pointsPerBlock());
+        if (request.blockMinutes() != null) s.setBlockMinutes(request.blockMinutes());
+        if (request.allowedHoursEnabled() != null) s.setAllowedHoursEnabled(request.allowedHoursEnabled());
+        if (request.allowedFrom() != null) s.setAllowedFrom(request.allowedFrom());
+        if (request.allowedUntil() != null) s.setAllowedUntil(request.allowedUntil());
+        if (request.dailyCapEnabled() != null) s.setDailyCapEnabled(request.dailyCapEnabled());
+        if (request.dailyCapMinutes() != null) s.setDailyCapMinutes(request.dailyCapMinutes());
+        if (request.choresFirst() != null) s.setChoresFirst(request.choresFirst());
+        if (request.pinToStart() != null) s.setPinToStart(request.pinToStart());
+        if (s.isAllowedHoursEnabled() && (s.getAllowedFrom() == null || s.getAllowedUntil() == null
+                || s.getAllowedFrom().equals(s.getAllowedUntil()))) {
+            throw new BadRequestException("Choose when games open and close.");
+        }
+        if (s.isDailyCapEnabled() && s.getDailyCapMinutes() == null) {
+            throw new BadRequestException("Choose how many minutes a day.");
+        }
+        return GameSettingsResponse.toDto(settingsRepository.save(s));
+    }
+
+    /**
+     * Sells a session: checks the family's limits for a kid, then spends the points.
+     *
+     * @throws ResourceNotFoundException for a member of another family (404)
+     * @throws BadRequestException       for a length that isn't whole blocks (400)
+     * @throws AccessDeniedException     when a parent's PIN is needed and missing or wrong (403)
+     * @throws ConflictException         when games are off, a limit says no, the member is already
+     *                                   playing, or their free points don't cover it (409)
+     */
+    @Transactional
+    public GameSessionResponse start(Family family, GameSessionRequest request) {
+        GameSettings s = settingsOf(family);
+        FamilyMember member = familyMemberRepository.findById(request.memberId())
+                .filter(m -> m.getFamily().getId().equals(family.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Family Member", request.memberId()));
+        if (!s.isEnabled()) {
+            throw new ConflictException("Games are switched off.");
+        }
+        int minutes = request.minutes();
+        if (minutes < s.getBlockMinutes() || minutes > MAX_MINUTES || minutes % s.getBlockMinutes() != 0) {
+            throw new BadRequestException("Play time comes in blocks of %d minutes, up to %d minutes."
+                    .formatted(s.getBlockMinutes(), MAX_MINUTES));
+        }
+        Instant now = Instant.now(clock);
+        if (sessionRepository.findActive(family, now).stream()
+                .anyMatch(session -> session.getMember().getId().equals(member.getId()))) {
+            throw new ConflictException(member.getName() + " is already playing.");
+        }
+        if (member.getRole() == MemberRole.KID) {
+            checkKidLimits(family, s, member, minutes, now, request);
+        }
+        int cost = minutes / s.getBlockMinutes() * s.getPointsPerBlock();
+        int free = choreActivityRepository.sumPoints(member) - rewardRedemptionRepository.sumPendingPoints(member);
+        if (free < cost) {
+            throw new ConflictException("%s has %d points free; %d minutes cost %d."
+                    .formatted(member.getName(), Math.max(free, 0), minutes, cost));
+        }
+
+        GameSession session = new GameSession();
+        session.setFamily(family);
+        session.setMember(member);
+        session.setMinutes(minutes);
+        session.setPoints(cost);
+        session.setGame(request.game() == null || request.game().isBlank() ? null : request.game().trim());
+        session.setStartedAt(now);
+        session.setEndsAt(now.plus(Duration.ofMinutes(minutes)));
+        GameSession saved = sessionRepository.save(session);
+        choreActivityLog.recordReward(family, "Games, " + minutes + " min", member, ChoreActivityKind.GAMES,
+                -cost, null, null);
+        log.info("Game session started, familyId={}, memberId={}, minutes={}, points={}",
+                family.getId(), member.getId(), minutes, cost);
+        return GameSessionResponse.toDto(saved);
+    }
+
+    /** Sessions running now, for every screen's countdown. */
+    public List<GameSessionResponse> active(Family family) {
+        return sessionRepository.findActive(family, Instant.now(clock)).stream()
+                .map(GameSessionResponse::toDto)
+                .toList();
+    }
+
+    /**
+     * Ends a session early; nothing is refunded.
+     *
+     * @throws ResourceNotFoundException for a session of another family (404)
+     */
+    @Transactional
+    public void end(Family family, UUID sessionId) {
+        GameSession session = sessionRepository.findByIdAndFamily(sessionId, family)
+                .orElseThrow(() -> new ResourceNotFoundException("Game session", sessionId));
+        Instant now = Instant.now(clock);
+        if (session.isActive(now)) {
+            session.setEndedAt(now);
+            sessionRepository.save(session);
+        }
+    }
+
+    // ---------------------------------------------------------------- limits
+
+    private void checkKidLimits(Family family, GameSettings s, FamilyMember member, int minutes, Instant now,
+                                GameSessionRequest request) {
+        ZoneId zone = ZoneId.of(FamilyTimezoneResolver.resolveStoredTimezoneOrDefault(family.getTimezone()));
+        ZonedDateTime local = now.atZone(zone);
+        if (s.isAllowedHoursEnabled()) {
+            checkAllowedHours(s.getAllowedFrom(), s.getAllowedUntil(), local.toLocalTime(), minutes);
+        }
+        if (s.isDailyCapEnabled() && s.getDailyCapMinutes() != null) {
+            Instant dayStart = local.toLocalDate().atStartOfDay(zone).toInstant();
+            int used = sessionRepository.sumMinutesSince(member, dayStart);
+            int left = s.getDailyCapMinutes() - used;
+            if (minutes > left) {
+                throw new ConflictException(left <= 0
+                        ? member.getName() + " has used today's game time."
+                        : "%s has %d more minutes of games today.".formatted(member.getName(), left));
+            }
+        }
+        if (s.isChoresFirst() && choresLeftToday(family, member) > 0) {
+            throw new ConflictException(member.getName() + " has chores to finish first.");
+        }
+        if (s.isPinToStart()) {
+            if (request.approverMemberId() == null || request.pin() == null || request.pin().isBlank()) {
+                throw new AccessDeniedException("A parent's PIN is needed to start games.");
+            }
+            parentPinService.verify(family, request.approverMemberId(), request.pin());
+        }
+    }
+
+    /**
+     * The session must start inside the window and end by its close. A window whose
+     * close is earlier than its open runs past midnight (say 20:00 to 01:00).
+     */
+    private static void checkAllowedHours(LocalTime from, LocalTime until, LocalTime now, int minutes) {
+        boolean overnight = until.isBefore(from);
+        boolean open = overnight
+                ? !now.isBefore(from) || now.isBefore(until)
+                : !now.isBefore(from) && now.isBefore(until);
+        if (!open) {
+            throw new ConflictException("Games open at " + CLOCK.format(from) + ".");
+        }
+        long left = Duration.between(now, until).toMinutes();
+        if (left < 0) {
+            left += 24 * 60;
+        }
+        if (minutes > left) {
+            throw new ConflictException("Games close at %s; there's time for %d minutes."
+                    .formatted(CLOCK.format(until), left));
+        }
+    }
+
+    /** The member's own chores for today not yet ticked (a tick waiting for a parent counts as done). */
+    private int choresLeftToday(Family family, FamilyMember member) {
+        return choreService.getBoard(family).today().assignees().stream()
+                .filter(group -> group.member() != null && group.member().id().equals(member.getId()))
+                .mapToInt(group -> group.summary().remaining())
+                .sum();
+    }
+
+    private GameSettings settingsOf(Family family) {
+        return settingsRepository.findById(family.getId()).orElseGet(() -> {
+            GameSettings defaults = new GameSettings();
+            defaults.setFamilyId(family.getId());
+            return defaults;
+        });
+    }
+}

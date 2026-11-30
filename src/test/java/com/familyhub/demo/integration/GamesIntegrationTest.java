@@ -55,7 +55,8 @@ class GamesIntegrationTest {
                 .andExpect(jsonPath("$.data.allowedHoursEnabled").value(false))
                 .andExpect(jsonPath("$.data.dailyCapEnabled").value(false))
                 .andExpect(jsonPath("$.data.choresFirst").value(false))
-                .andExpect(jsonPath("$.data.pinToStart").value(false));
+                .andExpect(jsonPath("$.data.pinToStart").value(false))
+                .andExpect(jsonPath("$.data.maxPointsPerSession").value(15));
     }
 
     @Test
@@ -105,6 +106,25 @@ class GamesIntegrationTest {
                 .andExpect(jsonPath("$.message", containsString("Maya has 4 points")));
         start(f, f.mayaId(), 8, null).andExpect(status().isCreated());
         assertThat(points(f, f.mayaId())).isZero();
+    }
+
+    @Test
+    void aKidSpendsAtMostFifteenPointsASessionButParentsHaveNoLimit() throws Exception {
+        Family f = familyWithAKid();
+        give(f, f.mayaId(), 100);
+        give(f, f.momId(), 100);
+
+        start(f, f.mayaId(), 32, null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("at most 15 points")));
+        start(f, f.mayaId(), 4, null)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.points").value(2));
+        start(f, f.momId(), 60, null).andExpect(status().isCreated());
+
+        saveSettings(f, "\"maxPointsPerSession\": 20");
+        mockMvc.perform(get("/api/games/settings").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data.maxPointsPerSession").value(20));
     }
 
     @Test

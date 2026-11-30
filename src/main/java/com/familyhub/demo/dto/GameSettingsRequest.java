@@ -28,6 +28,9 @@ public record GameSettingsRequest(
         @Min(value = 1, message = "A daily limit is 1 to 600 minutes") @Max(value = 600, message = "A daily limit is 1 to 600 minutes")
         Integer dailyCapMinutes,
         Boolean choresFirst,
-        Boolean pinToStart
+        Boolean pinToStart,
+        @Min(value = 1, message = "A session costs at most 1 to 1,000 points")
+        @Max(value = 1000, message = "A session costs at most 1 to 1,000 points")
+        Integer maxPointsPerSession
 ) {
 }

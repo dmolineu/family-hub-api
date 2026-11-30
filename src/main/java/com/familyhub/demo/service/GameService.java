@@ -87,6 +87,7 @@ public class GameService {
         if (request.dailyCapMinutes() != null) s.setDailyCapMinutes(request.dailyCapMinutes());
         if (request.choresFirst() != null) s.setChoresFirst(request.choresFirst());
         if (request.pinToStart() != null) s.setPinToStart(request.pinToStart());
+        if (request.maxPointsPerSession() != null) s.setMaxPointsPerSession(request.maxPointsPerSession());
         if (s.isAllowedHoursEnabled() && (s.getAllowedFrom() == null || s.getAllowedUntil() == null
                 || s.getAllowedFrom().equals(s.getAllowedUntil()))) {
             throw new BadRequestException("Choose when games open and close.");
@@ -103,8 +104,9 @@ public class GameService {
      * @throws ResourceNotFoundException for a member of another family (404)
      * @throws BadRequestException       for a length that isn't whole blocks (400)
      * @throws AccessDeniedException     when a parent's PIN is needed and missing or wrong (403)
-     * @throws ConflictException         when games are off, a limit says no, the member is already
-     *                                   playing, or their free points don't cover it (409)
+     * @throws ConflictException         when games are off, a kid's session costs more than the most
+     *                                   allowed, a limit says no, the member is already playing, or
+     *                                   their free points don't cover it (409)
      */
     @Transactional
     public GameSessionResponse start(Family family, GameSessionRequest request) {
@@ -125,10 +127,14 @@ public class GameService {
                 .anyMatch(session -> session.getMember().getId().equals(member.getId()))) {
             throw new ConflictException(member.getName() + " is already playing.");
         }
+        int cost = minutes / s.getBlockMinutes() * s.getPointsPerBlock();
         if (member.getRole() == MemberRole.KID) {
+            if (cost > s.getMaxPointsPerSession()) {
+                throw new ConflictException("%s can spend at most %d points on one session; %d minutes cost %d."
+                        .formatted(member.getName(), s.getMaxPointsPerSession(), minutes, cost));
+            }
             checkKidLimits(family, s, member, minutes, now, request);
         }
-        int cost = minutes / s.getBlockMinutes() * s.getPointsPerBlock();
         int free = choreActivityRepository.sumPoints(member) - rewardRedemptionRepository.sumPendingPoints(member);
         if (free < cost) {
             throw new ConflictException("%s has %d points free; %d minutes cost %d."

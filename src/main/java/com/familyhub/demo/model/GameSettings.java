@@ -34,4 +34,6 @@ public class GameSettings {
     private Integer dailyCapMinutes;
     private boolean choresFirst;
     private boolean pinToStart;
+    /** The most points a kid may spend on one session (parents are not limited). */
+    private int maxPointsPerSession = 15;
 }

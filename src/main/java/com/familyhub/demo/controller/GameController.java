@@ -1,11 +1,15 @@
 package com.familyhub.demo.controller;
 
 import com.familyhub.demo.dto.ApiResponse;
+import com.familyhub.demo.dto.GameScoreRequest;
+import com.familyhub.demo.dto.GameScoreResponse;
+import com.familyhub.demo.dto.GameScoreResult;
 import com.familyhub.demo.dto.GameSessionRequest;
 import com.familyhub.demo.dto.GameSessionResponse;
 import com.familyhub.demo.dto.GameSettingsRequest;
 import com.familyhub.demo.dto.GameSettingsResponse;
 import com.familyhub.demo.model.Family;
+import com.familyhub.demo.service.GameScoreService;
 import com.familyhub.demo.service.GameService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,12 +27,13 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-/** Play time bought with points, and the settings that price and limit it. */
+/** Play time bought with points, the settings that price and limit it, and the family's best scores. */
 @RestController
 @RequestMapping("/api/games")
 @RequiredArgsConstructor
 public class GameController {
     private final GameService gameService;
+    private final GameScoreService gameScoreService;
 
     /** Prices and limits; anyone may read them. */
     @GetMapping("/settings")
@@ -66,5 +71,21 @@ public class GameController {
     public ResponseEntity<Void> end(@PathVariable UUID id, @AuthenticationPrincipal Family family) {
         gameService.end(family, id);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Keeps a round's score under the session's player, if it beats their best. */
+    @PostMapping("/sessions/{id}/scores")
+    public ResponseEntity<ApiResponse<GameScoreResult>> score(
+            @PathVariable UUID id,
+            @Valid @RequestBody GameScoreRequest request,
+            @AuthenticationPrincipal Family family
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(gameScoreService.record(family, id, request), ""));
+    }
+
+    /** The family's leaderboard: each member's best per game. */
+    @GetMapping("/scores")
+    public ResponseEntity<ApiResponse<List<GameScoreResponse>>> scores(@AuthenticationPrincipal Family family) {
+        return ResponseEntity.ok(new ApiResponse<>(gameScoreService.board(family), ""));
     }
 }

@@ -20,8 +20,17 @@ public record FamilyMemberResponse(
         /** Their look after sunset, in the same forms; null keeps {@code theme} on at night. */
         String nightTheme,
         /** A hat worn over their picture; null for none. */
-        String hat
+        String hat,
+        /** True for a parent who can unlock with an authenticator-app code as well as their PIN. */
+        boolean hasAuthenticator
 ) {
+    /** The shape before authenticator apps. */
+    public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
+                                MemberBirthday birthday, MemberRole role, boolean hasPin, String theme,
+                                String nightTheme, String hat) {
+        this(id, name, color, email, avatarUrl, birthday, role, hasPin, theme, nightTheme, hat, false);
+    }
+
     /** The shape before hats. */
     public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
                                 MemberBirthday birthday, MemberRole role, boolean hasPin, String theme,
@@ -65,7 +74,8 @@ public record FamilyMemberResponse(
                 familyMember.hasPin(),
                 familyMember.getTheme(),
                 familyMember.getNightTheme(),
-                familyMember.getHat()
+                familyMember.getHat(),
+                familyMember.hasAuthenticator()
         );
     }
 }

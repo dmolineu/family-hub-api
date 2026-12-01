@@ -3,9 +3,11 @@ package com.familyhub.demo.controller;
 import com.familyhub.demo.dto.ApiResponse;
 import com.familyhub.demo.dto.FamilyRequest;
 import com.familyhub.demo.dto.FamilyResponse;
+import com.familyhub.demo.dto.ParentPassResponse;
 import com.familyhub.demo.dto.ParentPinRequest;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.service.FamilyService;
+import com.familyhub.demo.service.ParentPassStore;
 import com.familyhub.demo.service.ParentPinService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,14 +35,16 @@ public class FamilyController {
     }
 
     /**
-     * Checks a parent's face and PIN to unlock a screen such as Family Settings or
-     * Preferences. Wrong tries count, and lock that parent, exactly as when approving
-     * chores; the changes made once unlocked still carry the PIN where the server needs it.
+     * Checks a parent's face and PIN (or app code) to unlock a screen such as Family
+     * Settings or Preferences. Wrong tries count, and lock that parent, exactly as when
+     * approving chores. Answers with a five-minute pass that the steps made once unlocked
+     * send in place of the PIN.
      */
     @PostMapping("/family/unlock")
-    ResponseEntity<Void> unlock(@AuthenticationPrincipal Family family, @RequestBody @Valid ParentPinRequest request) {
-        parentPinService.verify(family, request.approverMemberId(), request.pin());
-        return ResponseEntity.noContent().build();
+    ResponseEntity<ApiResponse<ParentPassResponse>> unlock(@AuthenticationPrincipal Family family,
+                                                           @RequestBody @Valid ParentPinRequest request) {
+        ParentPassStore.Pass pass = parentPinService.unlock(family, request.approverMemberId(), request.pin());
+        return ResponseEntity.ok(new ApiResponse<>(new ParentPassResponse(pass.token(), pass.expiresAt()), "Unlocked"));
     }
 
     @DeleteMapping("/family")

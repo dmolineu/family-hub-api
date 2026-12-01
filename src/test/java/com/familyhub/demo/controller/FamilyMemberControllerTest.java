@@ -50,6 +50,9 @@ class FamilyMemberControllerTest {
     @MockitoBean
     com.familyhub.demo.service.ParentPinService parentPinService;
 
+    @MockitoBean
+    com.familyhub.demo.service.ParentAuthenticatorService parentAuthenticatorService;
+
     private FamilyMemberResponse sampleMemberResponse() {
         return new FamilyMemberResponse(MEMBER_ID, "Mom", FamilyColor.CORAL, "mom@test.com", null);
     }

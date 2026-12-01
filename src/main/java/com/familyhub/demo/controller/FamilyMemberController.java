@@ -1,6 +1,9 @@
 package com.familyhub.demo.controller;
 
 import com.familyhub.demo.dto.ApiResponse;
+import com.familyhub.demo.dto.AuthenticatorConfirmRequest;
+import com.familyhub.demo.dto.AuthenticatorSetupResponse;
+import com.familyhub.demo.dto.ParentPinRequest;
 import com.familyhub.demo.dto.FamilyMemberRequest;
 import com.familyhub.demo.dto.FamilyMemberResponse;
 import com.familyhub.demo.dto.MemberPinRequest;
@@ -9,6 +12,7 @@ import com.familyhub.demo.dto.MemberHatRequest;
 import com.familyhub.demo.dto.MemberThemeRequest;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.service.FamilyMemberService;
+import com.familyhub.demo.service.ParentAuthenticatorService;
 import com.familyhub.demo.service.ParentPinService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +30,7 @@ import java.util.UUID;
 public class FamilyMemberController {
     private final FamilyMemberService familyMemberService;
     private final ParentPinService parentPinService;
+    private final ParentAuthenticatorService parentAuthenticatorService;
 
 
     @GetMapping
@@ -125,6 +130,47 @@ public class FamilyMemberController {
             @Valid @RequestBody MemberPinRequest request
     ) {
         parentPinService.setPin(family, id, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Starts adding an authenticator app for a parent: returns a new secret and its QR
+     * link. Done by that parent or the other parent, with their PIN, code or pass.
+     */
+    @PostMapping("/{id}/authenticator")
+    public ResponseEntity<ApiResponse<AuthenticatorSetupResponse>> startAuthenticator(
+            @AuthenticationPrincipal Family family,
+            @PathVariable UUID id,
+            @Valid @RequestBody ParentPinRequest request
+    ) {
+        AuthenticatorSetupResponse setup =
+                parentAuthenticatorService.start(family, id, request.approverMemberId(), request.pin());
+        return ResponseEntity.ok(new ApiResponse<>(setup, "Scan the code with the app"));
+    }
+
+    /** Turns the app being added on, once a code from it is typed. */
+    @PostMapping("/{id}/authenticator/confirm")
+    public ResponseEntity<ApiResponse<FamilyMemberResponse>> confirmAuthenticator(
+            @AuthenticationPrincipal Family family,
+            @PathVariable UUID id,
+            @Valid @RequestBody AuthenticatorConfirmRequest request
+    ) {
+        FamilyMemberResponse member =
+                FamilyMemberResponse.toDto(parentAuthenticatorService.confirm(family, id, request.code()));
+        return ResponseEntity.ok(new ApiResponse<>(member, "Authenticator app added"));
+    }
+
+    /**
+     * Removes a parent's app (a lost phone, say). A POST rather than a DELETE because it
+     * carries the approver's PIN in its body.
+     */
+    @PostMapping("/{id}/authenticator/remove")
+    public ResponseEntity<Void> removeAuthenticator(
+            @AuthenticationPrincipal Family family,
+            @PathVariable UUID id,
+            @Valid @RequestBody ParentPinRequest request
+    ) {
+        parentAuthenticatorService.remove(family, id, request.approverMemberId(), request.pin());
         return ResponseEntity.noContent().build();
     }
 }

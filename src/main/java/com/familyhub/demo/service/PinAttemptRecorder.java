@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Saves PIN attempt bookkeeping in its own transaction. A wrong PIN makes the request
+ * Saves PIN and app-code bookkeeping in its own transaction. A wrong PIN makes the request
  * fail, which rolls back its transaction; without this the failed try would be
  * forgotten and the lockout would never trigger.
  */
@@ -29,5 +29,16 @@ public class PinAttemptRecorder {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(UUID memberId, int attempts, Instant lockedUntil) {
         familyMemberRepository.updatePinAttempts(memberId, attempts, lockedUntil);
+    }
+
+    /**
+     * Stores the step of the app code a parent just used, so it cannot be used again.
+     *
+     * @param memberId the parent
+     * @param step     the code's 30-second step
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordTotpStep(UUID memberId, long step) {
+        familyMemberRepository.updateTotpLastStep(memberId, step);
     }
 }

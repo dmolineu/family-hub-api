@@ -81,6 +81,34 @@ public class FamilyMember {
     @Column(name = "pin_locked_until")
     private Instant pinLockedUntil;
 
+    /**
+     * A parent's authenticator-app secret, base32, encrypted with the token encryption
+     * key. Like the PIN it never leaves the server or goes into a backup. Null when the
+     * parent uses only their PIN.
+     */
+    @Column(name = "totp_secret", length = 255)
+    private String totpSecret;
+
+    /** A new app being added, encrypted the same way; it takes over once a code from it is typed. */
+    @Column(name = "totp_pending_secret", length = 255)
+    private String totpPendingSecret;
+
+    /** The 30-second step of the last app code used, so a code works only once. */
+    @Column(name = "totp_last_step")
+    private Long totpLastStep;
+
+    /** True for a parent who can unlock with an authenticator-app code as well as their PIN. */
+    public boolean hasAuthenticator() {
+        return totpSecret != null;
+    }
+
+    /** Turns the app off and forgets any app being added. */
+    public void clearAuthenticator() {
+        totpSecret = null;
+        totpPendingSecret = null;
+        totpLastStep = null;
+    }
+
     /** True for a parent who has set a PIN. */
     public boolean hasPin() {
         return pinHash != null;

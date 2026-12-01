@@ -37,4 +37,12 @@ public interface FamilyMemberRepository extends JpaRepository<FamilyMember, UUID
     int updatePinAttempts(@Param("id") UUID id,
                           @Param("attempts") int attempts,
                           @Param("lockedUntil") Instant lockedUntil);
+
+    /**
+     * Writes the step of the app code just used, in the same way as the attempt counter,
+     * so a code cannot be used twice even when the request that used it fails afterwards.
+     */
+    @Modifying
+    @Query("update FamilyMember m set m.totpLastStep = :step where m.id = :id")
+    int updateTotpLastStep(@Param("id") UUID id, @Param("step") long step);
 }

@@ -1,6 +1,7 @@
 package com.familyhub.demo.integration;
 
 import com.familyhub.demo.config.TestcontainersConfig;
+import com.familyhub.demo.security.Totp;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,10 +13,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -72,10 +76,25 @@ class ParentUnlockIntegrationTest {
     }
 
     @Test
-    void aParentsRightPinUnlocks() throws Exception {
+    void aParentsRightPinUnlocksAndGivesAFiveMinutePass() throws Exception {
         Family f = register();
 
-        unlock(f, f.momId(), "2468").andExpect(status().isNoContent());
+        unlock(f, f.momId(), "2468")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pass").value(startsWith("pp_")))
+                .andExpect(jsonPath("$.data.expiresAt").isString());
+    }
+
+    @Test
+    void thePassStandsInForThePinAndIsNotRenewedByUsingIt() throws Exception {
+        Family f = register();
+        String pass = JsonPath.read(unlock(f, f.momId(), "2468").andReturn().getResponse().getContentAsString(),
+                "$.data.pass");
+
+        unlock(f, f.momId(), pass)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pass").value(pass));
+        unlock(f, f.dadId(), pass).andExpect(status().is4xxClientError());
     }
 
     @Test
@@ -117,7 +136,7 @@ class ParentUnlockIntegrationTest {
         Family theirs = register();
 
         unlock(ours, theirs.momId(), "2468").andExpect(status().is4xxClientError());
-        unlock(ours, ours.momId(), "2468").andExpect(status().isNoContent());
+        unlock(ours, ours.momId(), "2468").andExpect(status().isOk());
     }
 
     @Test
@@ -125,5 +144,104 @@ class ParentUnlockIntegrationTest {
         Family f = register();
 
         unlock(f, f.momId(), "").andExpect(status().isBadRequest());
+    }
+
+    private String startApp(Family f, String memberId, String approverId, String pin) throws Exception {
+        String body = mockMvc.perform(post("/api/family/members/{id}/authenticator", memberId)
+                        .header("Authorization", "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"approverMemberId\": \"" + approverId + "\", \"pin\": \"" + pin + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.otpauthUri").value(startsWith("otpauth://totp/FamilyHub:")))
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.secret");
+    }
+
+    private ResultActions confirmApp(Family f, String memberId, String code) throws Exception {
+        return mockMvc.perform(post("/api/family/members/{id}/authenticator/confirm", memberId)
+                .header("Authorization", "Bearer " + f.token())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\": \"" + code + "\"}"));
+    }
+
+    private static long step() {
+        return Instant.now().getEpochSecond() / 30;
+    }
+
+    @Test
+    void aParentAddsAnAppAndThenUnlocksWithEitherItsCodeOrThePin() throws Exception {
+        Family f = register();
+        byte[] secret = Totp.base32Decode(startApp(f, f.momId(), f.momId(), "2468"));
+        long step = step();
+
+        confirmApp(f, f.momId(), Totp.code(secret, step))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.hasAuthenticator").value(true));
+        mockMvc.perform(get("/api/family/members/{id}", f.momId()).header("Authorization", "Bearer " + f.token()))
+                .andExpect(jsonPath("$.data.hasAuthenticator").value(true));
+
+        unlock(f, f.momId(), Totp.code(secret, step + 1)).andExpect(status().isOk());
+        unlock(f, f.momId(), Totp.code(secret, step + 1))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(containsString("Wrong code")));
+        unlock(f, f.momId(), "2468").andExpect(status().isOk());
+    }
+
+    @Test
+    void aWrongConfirmingCodeLeavesTheAppOff() throws Exception {
+        Family f = register();
+        startApp(f, f.momId(), f.momId(), "2468");
+
+        confirmApp(f, f.momId(), "000000").andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/family/members/{id}", f.momId()).header("Authorization", "Bearer " + f.token()))
+                .andExpect(jsonPath("$.data.hasAuthenticator").value(false));
+    }
+
+    @Test
+    void aForgottenPinIsResetWithTheAppCode() throws Exception {
+        Family f = register();
+        byte[] secret = Totp.base32Decode(startApp(f, f.momId(), f.momId(), "2468"));
+        long step = step();
+        confirmApp(f, f.momId(), Totp.code(secret, step)).andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/family/members/{id}/pin", f.momId())
+                        .header("Authorization", "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\": \"" + Totp.code(secret, step + 1) + "\", \"pin\": \"1111\"}"))
+                .andExpect(status().isNoContent());
+
+        unlock(f, f.momId(), "1111").andExpect(status().isOk());
+    }
+
+    @Test
+    void theOtherParentRemovesALostApp() throws Exception {
+        Family f = register();
+        mockMvc.perform(put("/api/family/members/{id}/pin", f.dadId())
+                        .header("Authorization", "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"" + PASSWORD + "\", \"pin\": \"1357\"}"))
+                .andExpect(status().isNoContent());
+        byte[] secret = Totp.base32Decode(startApp(f, f.momId(), f.momId(), "2468"));
+        confirmApp(f, f.momId(), Totp.code(secret, step())).andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/family/members/{id}/authenticator/remove", f.momId())
+                        .header("Authorization", "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"approverMemberId\": \"" + f.dadId() + "\", \"pin\": \"1357\"}"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/family/members/{id}", f.momId()).header("Authorization", "Bearer " + f.token()))
+                .andExpect(jsonPath("$.data.hasAuthenticator").value(false));
+    }
+
+    @Test
+    void aKidCannotAddAnApp() throws Exception {
+        Family f = register();
+
+        mockMvc.perform(post("/api/family/members/{id}/authenticator", f.mayaId())
+                        .header("Authorization", "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"approverMemberId\": \"" + f.momId() + "\", \"pin\": \"2468\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

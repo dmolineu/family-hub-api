@@ -246,10 +246,11 @@ public class BackupRestoreService {
                 member.setRole(backup.role());
             }
             if (member.getRole() == MemberRole.KID) {
-                // A kid has no PIN. Parents keep theirs: backups never carry PINs.
+                // A kid has no PIN or app. Parents keep theirs: backups never carry either.
                 member.setPinHash(null);
                 member.setPinFailedAttempts(0);
                 member.setPinLockedUntil(null);
+                member.clearAuthenticator();
             }
             member = familyMemberRepository.save(member);
             existingByName.put(normalize(member.getName()), member);

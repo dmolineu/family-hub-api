@@ -60,9 +60,8 @@ public class GameScoreService {
         GameSession session = sessionRepository.findByIdAndFamily(sessionId, family)
                 .orElseThrow(() -> new ResourceNotFoundException("Game session", sessionId));
         Instant now = Instant.now(clock);
-        Instant over = session.getEndedAt() != null && session.getEndedAt().isBefore(session.getEndsAt())
-                ? session.getEndedAt() : session.getEndsAt();
-        if (now.isAfter(over.plus(GRACE))) {
+        Instant over = overAt(session);
+        if (over != null && now.isAfter(over.plus(GRACE))) {
             throw new ConflictException("That game time is over, so the score can't be saved.");
         }
 
@@ -84,6 +83,14 @@ public class GameScoreService {
         Integer others = scoreRepository.findBestOfOthers(family, request.game(), member);
         boolean familyRecord = newBest && (others == null || best.getScore() > others);
         return new GameScoreResult(request.game(), score, best.getScore(), newBest, familyRecord);
+    }
+
+/** When a session stopped: when someone stopped it, or its end time; null while one with no limit runs. */
+    private static Instant overAt(GameSession session) {
+        Instant stopped = session.getEndedAt();
+        Instant ends = session.getEndsAt();
+        if (stopped == null) return ends;
+        return ends == null || stopped.isBefore(ends) ? stopped : ends;
     }
 
     /** The family's board: every member's best in each game, best first within a game. */

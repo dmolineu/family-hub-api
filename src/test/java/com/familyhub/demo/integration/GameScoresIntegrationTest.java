@@ -124,6 +124,25 @@ class GameScoresIntegrationTest {
     }
 
     @Test
+    void aSessionWithNoLimitTakesScoresUntilItIsStopped() throws Exception {
+        Family f = familyWithAKid();
+        String open = JsonPath.read(mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberId\": \"%s\", \"unlimited\": true}".formatted(f.momId())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.data.id");
+
+        clock.advance(Duration.ofHours(10));
+        score(f, open, "fruit-chop", 30).andExpect(status().isOk());
+        mockMvc.perform(post("/api/games/sessions/{id}/end", open).header("Authorization", auth(f)))
+                .andExpect(status().isNoContent());
+        clock.advance(Duration.ofSeconds(119));
+        score(f, open, "fruit-chop", 40).andExpect(status().isOk());
+        clock.advance(Duration.ofSeconds(2));
+        score(f, open, "fruit-chop", 50).andExpect(status().isConflict());
+    }
+
+    @Test
     void onlyScoredGamesAndSensibleScoresAreKept() throws Exception {
         Family f = familyWithAKid();
         give(f, f.mayaId(), 20);

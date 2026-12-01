@@ -38,7 +38,8 @@ import java.util.UUID;
 
 /**
  * Play time bought with chore points (plan PLAN-2026-11-29-games.md), 1 point per 2
- * minutes unless a parent sets another price. Parents play free and unlimited; their
+ * minutes unless a parent sets another price. Parents play free and unlimited, for any
+ * number of minutes or with no time limit at all (user, 2026-12-01); their
  * sessions still get a 0-point GAMES line, so the log shows all play time. A session is one
  * transaction: the limits a parent switched on are checked for kids (never for parents),
  * then the points are spent as a GAMES line in the points log. Ending early refunds
@@ -49,7 +50,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class GameService {
-    /** The longest session sold at once. */
+    /** The longest session a kid can buy at once; parents have no limit. */
     static final int MAX_MINUTES = 180;
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US);
 
@@ -118,8 +119,18 @@ public class GameService {
         if (!s.isEnabled()) {
             throw new ConflictException("Games are switched off.");
         }
-        int minutes = request.minutes();
-        if (minutes < s.getBlockMinutes() || minutes > MAX_MINUTES || minutes % s.getBlockMinutes() != 0) {
+        boolean kid = member.getRole() == MemberRole.KID;
+        boolean unlimited = request.isUnlimited();
+        if (unlimited && kid) {
+            throw new BadRequestException("Only a parent can play with no time limit.");
+        }
+        int minutes = unlimited ? 0 : request.minutes() == null ? 0 : request.minutes();
+        if (!unlimited && minutes < 1) {
+            throw new BadRequestException("Choose how long.");
+        }
+        // Kids buy whole blocks, at most MAX_MINUTES; parents play any length (user, 2026-12-01).
+        if (kid && (minutes < s.getBlockMinutes() || minutes > MAX_MINUTES
+                || minutes % s.getBlockMinutes() != 0)) {
             throw new BadRequestException("Play time comes in blocks of %d minutes, up to %d minutes."
                     .formatted(s.getBlockMinutes(), MAX_MINUTES));
         }
@@ -129,7 +140,6 @@ public class GameService {
             throw new ConflictException(member.getName() + " is already playing.");
         }
         // Parents play free (user, 2026-11-29); kids pay by the block.
-        boolean kid = member.getRole() == MemberRole.KID;
         int cost = kid ? minutes / s.getBlockMinutes() * s.getPointsPerBlock() : 0;
         if (kid) {
             if (cost > s.getMaxPointsPerSession()) {
@@ -152,9 +162,10 @@ public class GameService {
         session.setPoints(cost);
         session.setGame(request.game() == null || request.game().isBlank() ? null : request.game().trim());
         session.setStartedAt(now);
-        session.setEndsAt(now.plus(Duration.ofMinutes(minutes)));
+        session.setEndsAt(unlimited ? null : now.plus(Duration.ofMinutes(minutes)));
         GameSession saved = sessionRepository.save(session);
-        choreActivityLog.recordReward(family, "Games, " + minutes + " min", member, ChoreActivityKind.GAMES,
+        String label = unlimited ? "Games, no time limit" : "Games, " + minutes + " min";
+        choreActivityLog.recordReward(family, label, member, ChoreActivityKind.GAMES,
                 -cost, null, null);
         log.info("Game session started, familyId={}, memberId={}, minutes={}, points={}",
                 family.getId(), member.getId(), minutes, cost);

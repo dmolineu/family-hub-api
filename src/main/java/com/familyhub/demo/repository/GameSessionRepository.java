@@ -15,8 +15,9 @@ import java.util.UUID;
 /** Game sessions bought. */
 public interface GameSessionRepository extends JpaRepository<GameSession, UUID> {
 
-    /** Sessions still running: not quit and not past their end. */
-    @Query("select s from GameSession s where s.family = :family and s.endedAt is null and s.endsAt > :now "
+    /** Sessions still running: not quit and not past their end (a session with no limit has none). */
+    @Query("select s from GameSession s where s.family = :family and s.endedAt is null "
+            + "and (s.endsAt is null or s.endsAt > :now) "
             + "order by s.startedAt")
     List<GameSession> findActive(@Param("family") Family family, @Param("now") Instant now);
 

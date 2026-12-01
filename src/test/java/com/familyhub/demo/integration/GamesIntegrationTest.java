@@ -144,6 +144,52 @@ class GamesIntegrationTest {
     }
 
     @Test
+    void parentsPlayAnyLengthOrWithNoLimit() throws Exception {
+        Family f = familyWithAKid();
+
+        // Any number of minutes: not whole 2-minute blocks, and past the kids' 180.
+        for (int minutes : new int[] {15, 7, 600}) {
+            String id = JsonPath.read(start(f, f.momId(), minutes, null)
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.minutes").value(minutes))
+                    .andReturn().getResponse().getContentAsString(), "$.data.id");
+            endSession(f, id);
+        }
+        start(f, f.momId(), 0, null).andExpect(status().isBadRequest());
+
+        // No limit: no end time; it runs until someone stops it.
+        String open = JsonPath.read(mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberId\": \"%s\", \"unlimited\": true}".formatted(f.momId())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.endsAt").doesNotExist())
+                .andExpect(jsonPath("$.data.points").value(0))
+                .andReturn().getResponse().getContentAsString(), "$.data.id");
+        mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].id").value(open));
+        endSession(f, open);
+        mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    void kidsStillBuyWholeBlocksAndNeverPlayWithNoLimit() throws Exception {
+        Family f = familyWithAKid();
+        give(f, f.mayaId(), 100);
+        start(f, f.mayaId(), 15, null).andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberId\": \"%s\", \"unlimited\": true}".formatted(f.mayaId())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString("parent")));
+        mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"memberId\": \"%s\"}".formatted(f.mayaId())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void changingTheSettingsNeedsAParentsPin() throws Exception {
         Family f = familyWithAKid();
         mockMvc.perform(put("/api/games/settings").header("Authorization", auth(f))

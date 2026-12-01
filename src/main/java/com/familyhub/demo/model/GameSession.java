@@ -14,7 +14,10 @@ import lombok.Setter;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Play time a member bought: it runs until {@code endsAt}, or until they quit ({@code endedAt}). */
+/**
+ * Play time a member bought: it runs until {@code endsAt}, or until they quit
+ * ({@code endedAt}). A parent's session with no limit has no {@code endsAt}.
+ */
 @Entity
 @Table(name = "game_session")
 @Getter
@@ -45,7 +48,8 @@ public class GameSession {
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;
 
-    @Column(name = "ends_at", nullable = false)
+    /** Null for a parent's session with no time limit. */
+    @Column(name = "ends_at")
     private Instant endsAt;
 
     @Column(name = "ended_at")
@@ -53,6 +57,6 @@ public class GameSession {
 
     /** True while the time bought is running and nobody quit. */
     public boolean isActive(Instant now) {
-        return endedAt == null && now.isBefore(endsAt);
+        return endedAt == null && (endsAt == null || now.isBefore(endsAt));
     }
 }

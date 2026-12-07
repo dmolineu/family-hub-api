@@ -15,12 +15,14 @@ import com.familyhub.demo.exception.ResourceNotFoundException;
 import com.familyhub.demo.model.ChoreActivity;
 import com.familyhub.demo.model.ChoreActivityKind;
 import com.familyhub.demo.model.ChoreCompletionStatus;
+import com.familyhub.demo.model.PointRequestStatus;
 import com.familyhub.demo.model.RedemptionStatus;
 import com.familyhub.demo.model.ChorePeriodCompletion;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.model.FamilyMember;
 import com.familyhub.demo.repository.ChoreActivityRepository;
 import com.familyhub.demo.repository.ChorePeriodCompletionRepository;
+import com.familyhub.demo.repository.PointRequestRepository;
 import com.familyhub.demo.repository.RewardRedemptionRepository;
 import com.familyhub.demo.repository.FamilyMemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -59,12 +61,14 @@ public class ChoreApprovalService {
     private final ChoreActivityLog choreActivityLog;
     private final ParentPinService parentPinService;
     private final RewardRedemptionRepository rewardRedemptionRepository;
+    private final PointRequestRepository pointRequestRepository;
 
-    /** How many kids' chores wait; no details, so no PIN is needed (it drives a badge). */
+    /** How many kids' chores, reward asks, and point requests wait; no details, so no PIN is needed. */
     public PendingApprovalCountResponse countPending(Family family) {
         return new PendingApprovalCountResponse(
                 chorePeriodCompletionRepository.countByFamilyAndStatus(family, ChoreCompletionStatus.PENDING),
-                rewardRedemptionRepository.countByFamilyAndStatus(family, RedemptionStatus.PENDING));
+                rewardRedemptionRepository.countByFamilyAndStatus(family, RedemptionStatus.PENDING),
+                pointRequestRepository.countByFamilyAndStatus(family, PointRequestStatus.PENDING));
     }
 
     /**

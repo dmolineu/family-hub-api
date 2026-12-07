@@ -88,6 +88,7 @@ public class BackupRestoreService {
     private final ThemePackService themePackService;
     private final AvatarPackService avatarPackService;
     private final RewardService rewardService;
+    private final PointRequestService pointRequestService;
     private final SportsTeamService sportsTeamService;
     private final EntityManager entityManager;
 
@@ -127,6 +128,7 @@ public class BackupRestoreService {
         int themePacks = themePackService.replaceAll(document.themePacks(), family);
         int avatarPacks = avatarPackService.replaceAll(document.avatarPacks(), family);
         int rewards = rewardService.replaceAll(document.rewards(), family, members);
+        pointRequestService.deleteAll(family);
         int followedTeams = sportsTeamService.replaceAll(document.followedTeams(), family, members);
 
         return new RestoreSummary(

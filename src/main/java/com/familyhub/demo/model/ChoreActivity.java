@@ -51,7 +51,7 @@ public class ChoreActivity {
     private String memberName;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 12)
+    @Column(nullable = false, length = 24)
     private ChoreActivityKind kind;
 
     @Column(nullable = false)

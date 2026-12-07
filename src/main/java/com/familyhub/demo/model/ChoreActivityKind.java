@@ -22,5 +22,11 @@ public enum ChoreActivityKind {
      */
     ADJUSTED,
     /** Play time bought in the games; carries the points spent (negative), no chore. */
-    GAMES
+    GAMES,
+    /** A kid submitted an ad-hoc request for points; no points change yet. */
+    POINTS_REQUESTED,
+    /** A parent approved a kid's point request; carries the points awarded (positive). */
+    POINTS_APPROVED,
+    /** A parent declined a kid's point request; no points change. */
+    POINTS_DECLINED
 }

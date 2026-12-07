@@ -12,6 +12,11 @@ import com.familyhub.demo.dto.ChoreTemplateResponse;
 import com.familyhub.demo.dto.CreateChoreTemplateRequest;
 import com.familyhub.demo.dto.UpdateChoreTemplateRequest;
 import com.familyhub.demo.dto.ParentPinRequest;
+import com.familyhub.demo.dto.PointRequestCancelRequest;
+import com.familyhub.demo.dto.PointRequestCreateRequest;
+import com.familyhub.demo.dto.PointRequestDecisionRequest;
+import com.familyhub.demo.dto.PointRequestDecisionResultResponse;
+import com.familyhub.demo.dto.PointRequestResponse;
 import com.familyhub.demo.dto.PointsAdjustmentRequest;
 import com.familyhub.demo.dto.PendingApprovalCountResponse;
 import com.familyhub.demo.dto.PendingChoreApprovalResponse;
@@ -19,6 +24,7 @@ import com.familyhub.demo.dto.UpdateCurrentPeriodCompletionRequest;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.service.ChoreApprovalService;
 import com.familyhub.demo.service.ChoreService;
+import com.familyhub.demo.service.PointRequestService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import java.util.List;
@@ -43,6 +49,7 @@ import java.util.UUID;
 public class ChoreController {
     private final ChoreService choreService;
     private final ChoreApprovalService choreApprovalService;
+    private final PointRequestService pointRequestService;
 
     @GetMapping("/board")
     public ResponseEntity<ApiResponse<ChoreBoardResponse>> getBoard(@AuthenticationPrincipal Family family) {
@@ -150,5 +157,43 @@ public class ChoreController {
             @AuthenticationPrincipal Family family
     ) {
         return ResponseEntity.ok(new ApiResponse<>(choreApprovalService.activity(family, request), ""));
+    }
+
+    /** Waiting ad-hoc point requests (no PIN needed so kids can see and take back their own asks). */
+    @GetMapping("/point-requests")
+    public ResponseEntity<ApiResponse<List<PointRequestResponse>>> listPointRequests(
+            @AuthenticationPrincipal Family family
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(pointRequestService.listPending(family), ""));
+    }
+
+    /** A member submits an ad-hoc point request; awards no points until a parent approves it. */
+    @PostMapping("/point-requests")
+    public ResponseEntity<ApiResponse<PointRequestResponse>> submitPointRequest(
+            @Valid @RequestBody PointRequestCreateRequest request,
+            @AuthenticationPrincipal Family family
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new ApiResponse<>(pointRequestService.submit(family, request), "Point request sent"));
+    }
+
+    /** The member who submitted a point request takes it back before a parent decides. */
+    @PostMapping("/point-requests/{id}/cancel")
+    public ResponseEntity<Void> cancelPointRequest(
+            @PathVariable UUID id,
+            @Valid @RequestBody PointRequestCancelRequest request,
+            @AuthenticationPrincipal Family family
+    ) {
+        pointRequestService.cancel(family, id, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** A parent approves and/or declines waiting point requests with their own PIN. */
+    @PostMapping("/point-requests/decide")
+    public ResponseEntity<ApiResponse<PointRequestDecisionResultResponse>> decidePointRequests(
+            @Valid @RequestBody PointRequestDecisionRequest request,
+            @AuthenticationPrincipal Family family
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(pointRequestService.decide(family, request), ""));
     }
 }

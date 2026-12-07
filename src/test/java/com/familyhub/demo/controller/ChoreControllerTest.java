@@ -16,6 +16,7 @@ import com.familyhub.demo.security.WithMockFamily;
 import com.familyhub.demo.service.ChoreService;
 import com.familyhub.demo.service.FamilyService;
 import com.familyhub.demo.service.JwtService;
+import com.familyhub.demo.service.PointRequestService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -56,6 +57,9 @@ class ChoreControllerTest {
 
     @MockitoBean
     FamilyService familyService;
+
+    @MockitoBean
+    PointRequestService pointRequestService;
 
     @MockitoBean
     ChoreService choreService;

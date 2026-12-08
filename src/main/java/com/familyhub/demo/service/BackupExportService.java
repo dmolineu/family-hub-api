@@ -220,7 +220,8 @@ public class BackupExportService {
                                         e.getRecipe() == null ? null : ref(e.getRecipe().getId()),
                                         e.getTitleSnapshot(),
                                         e.getImageUrlSnapshot(),
-                                        e.getNoteSnapshot()
+                                        e.getNoteSnapshot(),
+                                        e.getMealieSlug()
                                 ))
                                 .toList()
                 ))

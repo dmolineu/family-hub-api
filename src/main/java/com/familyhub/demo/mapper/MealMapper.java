@@ -55,7 +55,8 @@ public final class MealMapper {
                 entry.getRecipe() == null ? null : entry.getRecipe().getId(),
                 entry.getTitleSnapshot(),
                 entry.getImageUrlSnapshot(),
-                entry.getNoteSnapshot()
+                entry.getNoteSnapshot(),
+                entry.getMealieSlug()
         );
     }
 }

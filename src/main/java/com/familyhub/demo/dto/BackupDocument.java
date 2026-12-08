@@ -298,8 +298,16 @@ public record BackupDocument(
             String recipe,
             @NotBlank String titleSnapshot,
             String imageUrlSnapshot,
-            String noteSnapshot
-    ) {}
+            String noteSnapshot,
+            /** Mealie recipe slug, or null (absent in files made before V53). */
+            String mealieSlug
+    ) {
+        /** An entry with no Mealie link. */
+        public MealEntryBackup(MealSlotRole role, MealEntrySourceType sourceType, String recipe,
+                               String titleSnapshot, String imageUrlSnapshot, String noteSnapshot) {
+            this(role, sourceType, recipe, titleSnapshot, imageUrlSnapshot, noteSnapshot, null);
+        }
+    }
 
     public record EventBackup(
             @NotBlank String ref,

@@ -16,6 +16,7 @@ import com.familyhub.demo.dto.BackupDocument.RecipeBackup;
 import com.familyhub.demo.dto.RestoreSummary;
 import com.familyhub.demo.exception.BadRequestException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
+import com.familyhub.demo.mealie.MealieService;
 import com.familyhub.demo.model.ChoreActivity;
 import com.familyhub.demo.model.ChoreCadence;
 import com.familyhub.demo.model.ChoreCompletionStatus;
@@ -383,6 +384,7 @@ public class BackupRestoreService {
                 entry.setRecipe(entryBackup.recipe() == null ? null : recipes.get(entryBackup.recipe()));
                 entry.setTitleSnapshot(entryBackup.titleSnapshot());
                 entry.setImageUrlSnapshot(entryBackup.imageUrlSnapshot());
+                entry.setMealieSlug(MealieService.normalizeSlug(entryBackup.mealieSlug()));
                 entry.setNoteSnapshot(entryBackup.noteSnapshot());
                 slot.getEntries().add(entry);
             }

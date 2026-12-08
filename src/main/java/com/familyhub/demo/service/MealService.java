@@ -18,6 +18,7 @@ import com.familyhub.demo.model.Family;
 import com.familyhub.demo.model.MealCollisionMode;
 import com.familyhub.demo.model.MealEntrySourceType;
 import com.familyhub.demo.model.MealSlot;
+import com.familyhub.demo.mealie.MealieService;
 import com.familyhub.demo.model.MealSlotEntry;
 import com.familyhub.demo.model.MealSlotRole;
 import com.familyhub.demo.model.MealType;
@@ -368,6 +369,7 @@ public class MealService {
         copy.setTitleSnapshot(source.getTitleSnapshot());
         copy.setImageUrlSnapshot(source.getImageUrlSnapshot());
         copy.setNoteSnapshot(source.getNoteSnapshot());
+        copy.setMealieSlug(source.getMealieSlug());
         return copy;
     }
 
@@ -375,6 +377,7 @@ public class MealService {
         MealSlotEntry entry = new MealSlotEntry();
         entry.setSlot(slot);
         entry.setSourceType(request.sourceType());
+        entry.setMealieSlug(MealieService.normalizeSlug(request.mealieSlug()));
 
         if (request.sourceType() == MealEntrySourceType.RECIPE) {
             if (request.recipeId() == null) {

@@ -562,6 +562,52 @@ class MealServiceTest {
     }
 
     @Test
+    void upsertSlot_keepsADinnersMealieRecipeLink() {
+        when(mealSlotRepository.findByFamilyAndWeekStartDateAndDayIndexAndMealType(
+                family, WEEK_START, 3, MealType.DINNER)).thenReturn(Optional.empty());
+        when(mealSlotRepository.saveAndFlush(any(MealSlot.class))).thenAnswer(invocation -> savedSlot(invocation.getArgument(0)));
+
+        MealSlotResponse response = mealService.upsertSlot(new UpsertMealSlotRequest(
+                WEEK_START, 3, MealType.DINNER,
+                new MealEntryRequest(MealEntrySourceType.QUICK, null, "Fish tacos", null, null, " fish-tacos "),
+                List.of(), null, null), family);
+
+        assertThat(response.primary().mealieSlug()).isEqualTo("fish-tacos");
+    }
+
+    @Test
+    void upsertSlot_refusesAMealieLinkThatIsNotASlug() {
+        when(mealSlotRepository.findByFamilyAndWeekStartDateAndDayIndexAndMealType(
+                family, WEEK_START, 3, MealType.DINNER)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> mealService.upsertSlot(new UpsertMealSlotRequest(
+                WEEK_START, 3, MealType.DINNER,
+                new MealEntryRequest(MealEntrySourceType.QUICK, null, "Fish tacos", null, null, "../users"),
+                List.of(), null, null), family)).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void duplicateSlot_carriesTheMealieLink() {
+        MealSlot source = mealSlot(1, MealType.DINNER, "Fish tacos", List.of(), null);
+        source.getEntries().getFirst().setMealieSlug("fish-tacos");
+        when(mealSlotRepository.findByFamilyAndWeekStartDateAndDayIndexAndMealType(
+                family, WEEK_START, 1, MealType.DINNER)).thenReturn(Optional.of(source));
+        when(mealSlotRepository.findByFamilyAndWeekStartDateAndDayIndexAndMealType(
+                family, WEEK_START, 4, MealType.DINNER)).thenReturn(Optional.empty());
+        org.mockito.ArgumentCaptor<MealSlot> saved = org.mockito.ArgumentCaptor.forClass(MealSlot.class);
+        when(mealSlotRepository.saveAndFlush(saved.capture())).thenAnswer(invocation -> savedSlot(invocation.getArgument(0)));
+        when(mealSlotRepository.findByFamilyAndWeekStartDateOrderByDayIndexAscMealTypeAsc(family, WEEK_START))
+                .thenAnswer(invocation -> List.of(source));
+
+        mealService.duplicateSlot(new DuplicateMealSlotRequest(
+                WEEK_START, 1, MealType.DINNER, WEEK_START, 4, MealType.DINNER,
+                MealCollisionMode.REPLACE_PRIMARY), family);
+
+        assertThat(saved.getAllValues().getLast().getEntries())
+                .extracting(MealSlotEntry::getMealieSlug).containsExactly("fish-tacos");
+    }
+
+    @Test
     void getBoard_nonSundayWeekStartThrowsBadRequest() {
         assertThatThrownBy(() -> mealService.getBoard(WEEK_START.plusDays(1), family))
                 .isInstanceOf(BadRequestException.class);

@@ -57,6 +57,10 @@ public class MealSlotEntry {
     @Column(columnDefinition = "TEXT")
     private String noteSnapshot;
 
+    /** A Mealie recipe this meal points at (V53); null for none. */
+    @Column(length = 200)
+    private String mealieSlug;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 

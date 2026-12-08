@@ -126,6 +126,7 @@ Configuration is supplied via environment variables. The `dev` profile is active
 | `CORS_ALLOWED_ORIGINS` | prod | Comma-separated origins (dev defaults to `localhost:5173,localhost:3000`) |
 | `CFBD_API_KEY` | — | CollegeFootballData key (free, collegefootballdata.com/key); without it college sports have no source |
 | `BIGBALLS_API_KEY` | — | BigBalls key (free plan, football); without it NFL and college football games show without live scores |
+| `MEALIE_BASE_URL` / `MEALIE_WEB_URL` / `MEALIE_API_TOKEN` | — | The family's Mealie recipe box: where this server reaches its API, where browsers open it, and a read-only user's API token (server-side only). All three set = Mealie on; `MEALIE_GROUP_SLUG` defaults to `home` |
 
 Activate the production profile with `SPRING_PROFILES_ACTIVE=prod` (or `--spring.profiles.active=prod`).
 

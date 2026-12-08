@@ -12,6 +12,13 @@ public record MealSlotEntryResponse(
         UUID recipeId,
         String title,
         String imageUrl,
-        String note
+        String note,
+        /** A Mealie recipe this meal points at, by its slug; null for none. */
+        String mealieSlug
 ) {
+    /** An entry with no Mealie link. */
+    public MealSlotEntryResponse(UUID id, MealSlotRole role, MealEntrySourceType sourceType, UUID recipeId,
+                                 String title, String imageUrl, String note) {
+        this(id, role, sourceType, recipeId, title, imageUrl, note, null);
+    }
 }

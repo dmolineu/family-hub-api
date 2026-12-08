@@ -109,7 +109,7 @@ class BackupIntegrationTest {
                 "INSERT INTO meal_slot (id, family_id, week_start_date, day_index, meal_type, note, version) VALUES (?, ?, '2026-10-18', 2, 'DINNER', 'Taco night', 0)",
                 slotId, familyId);
         jdbcTemplate.update(
-                "INSERT INTO meal_slot_entry (id, slot_id, role, sort_order, source_type, recipe_id, title_snapshot) VALUES (?, ?, 'PRIMARY', 0, 'RECIPE', ?, 'Sheet-Pan Chicken Fajitas')",
+                "INSERT INTO meal_slot_entry (id, slot_id, role, sort_order, source_type, recipe_id, title_snapshot, mealie_slug) VALUES (?, ?, 'PRIMARY', 0, 'RECIPE', ?, 'Sheet-Pan Chicken Fajitas', 'sheet-pan-fajitas')",
                 UUID.randomUUID(), slotId, fajitasId);
 
         // ----- export -----
@@ -128,6 +128,7 @@ class BackupIntegrationTest {
                 .andExpect(jsonPath("$.recipes.length()").value(26))
                 .andExpect(jsonPath("$.meals.length()").value(1))
                 .andExpect(jsonPath("$.meals[0].entries[0].titleSnapshot").value("Sheet-Pan Chicken Fajitas"))
+                .andExpect(jsonPath("$.meals[0].entries[0].mealieSlug").value("sheet-pan-fajitas"))
                 // Phase 4: events live in Google Calendar, so a backup no longer carries them.
                 .andExpect(jsonPath("$.events.length()").value(0))
                 .andReturn().getResponse().getContentAsString();
@@ -175,6 +176,7 @@ class BackupIntegrationTest {
                 .andExpect(jsonPath("$.lists.lists[0].items[?(@.text == 'Milk')].completed").value(true))
                 .andExpect(jsonPath("$.recipes.length()").value(26))
                 .andExpect(jsonPath("$.meals[0].entries[0].titleSnapshot").value("Sheet-Pan Chicken Fajitas"))
+                .andExpect(jsonPath("$.meals[0].entries[0].mealieSlug").value("sheet-pan-fajitas"))
                 .andExpect(jsonPath("$.events.length()").value(0))
                 .andReturn().getResponse().getContentAsString();
 

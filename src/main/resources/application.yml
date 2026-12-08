@@ -63,3 +63,11 @@ inbox:
   # only emailed photos are taken.
   reader-url: ${INBOX_READER_URL:}
 
+
+# The family's Mealie recipe box. Off until all three are set. The token belongs to a
+# read-only Mealie user and stays on this server: browsers only get web-url.
+mealie:
+  base-url: ${MEALIE_BASE_URL:}
+  web-url: ${MEALIE_WEB_URL:}
+  api-token: ${MEALIE_API_TOKEN:}
+  group-slug: ${MEALIE_GROUP_SLUG:home}

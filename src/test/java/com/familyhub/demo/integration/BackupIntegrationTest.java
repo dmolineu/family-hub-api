@@ -112,20 +112,6 @@ class BackupIntegrationTest {
                 "INSERT INTO meal_slot_entry (id, slot_id, role, sort_order, source_type, recipe_id, title_snapshot) VALUES (?, ?, 'PRIMARY', 0, 'RECIPE', ?, 'Sheet-Pan Chicken Fajitas')",
                 UUID.randomUUID(), slotId, fajitasId);
 
-        UUID pianoId = UUID.randomUUID();
-        jdbcTemplate.update(
-                "INSERT INTO calendar_event (id, title, start_time, end_time, date, member_id, family_id, is_all_day, recurrence_rule, is_cancelled, source) VALUES (?, 'Piano', '16:00', '17:00', '2026-10-20', ?, ?, false, 'FREQ=WEEKLY;BYDAY=TU', false, 'NATIVE')",
-                pianoId, aliceId, familyId);
-        jdbcTemplate.update(
-                "INSERT INTO calendar_event (id, title, start_time, end_time, date, member_id, family_id, is_all_day, recurring_event_id, original_date, is_cancelled, source) VALUES (?, 'Piano (moved)', '17:00', '18:00', '2026-10-28', ?, ?, false, ?, '2026-10-27', false, 'NATIVE')",
-                UUID.randomUUID(), aliceId, familyId, pianoId);
-        jdbcTemplate.update(
-                "INSERT INTO calendar_event (id, title, start_time, end_time, date, member_id, family_id, is_all_day, is_cancelled, source) VALUES (?, 'Dentist', '09:00', '10:00', '2026-10-22', ?, ?, false, false, 'NATIVE')",
-                UUID.randomUUID(), bobId, familyId);
-        jdbcTemplate.update(
-                "INSERT INTO calendar_event (id, title, start_time, end_time, date, member_id, family_id, is_all_day, is_cancelled, source, google_event_id) VALUES (?, 'Synced thing', '09:00', '10:00', '2026-10-23', ?, ?, false, false, 'GOOGLE', ?)",
-                UUID.randomUUID(), aliceId, familyId, "g-" + familyId);
-
         // ----- export -----
         String backup = mockMvc.perform(get("/api/backup").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -175,10 +161,6 @@ class BackupIntegrationTest {
                 .andExpect(jsonPath("$.data.meals").value(1))
                 .andExpect(jsonPath("$.data.events").value(0))
                 .andExpect(jsonPath("$.data.eventsSkipped").value(0));
-        // The family's own events were not wiped: until they are copied to Google they live only here.
-        // Piano and its moved date remain; Bob's Dentist went when Bob was deleted.
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM calendar_event WHERE family_id = ? AND source = 'NATIVE'",
-                Integer.class, familyId)).isEqualTo(2);
 
         // ----- the second export describes the first state -----
         String again = mockMvc.perform(get("/api/backup").header("Authorization", "Bearer " + token))
@@ -239,8 +221,6 @@ class BackupIntegrationTest {
                 .andExpect(jsonPath("$.data.events").value(0))
                 .andExpect(jsonPath("$.data.eventsSkipped").value(2));
 
-        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM calendar_event e JOIN family f ON f.id = e.family_id "
-                + "WHERE f.name = 'Old File Family'", Integer.class)).isZero();
     }
 
     @Test

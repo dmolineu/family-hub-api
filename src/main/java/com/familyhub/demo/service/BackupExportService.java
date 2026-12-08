@@ -15,7 +15,6 @@ import com.familyhub.demo.dto.BackupDocument.MealSlotBackup;
 import com.familyhub.demo.dto.BackupDocument.MemberBackup;
 import com.familyhub.demo.dto.BackupDocument.RecipeBackup;
 import com.familyhub.demo.exception.ResourceNotFoundException;
-import com.familyhub.demo.model.CalendarEvent;
 import com.familyhub.demo.model.ChorePeriodCompletion;
 import com.familyhub.demo.model.ChoreTemplate;
 import com.familyhub.demo.model.EventSource;

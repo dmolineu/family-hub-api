@@ -3,10 +3,8 @@ package com.familyhub.demo.service;
 import com.familyhub.demo.config.InboxProperties;
 import com.familyhub.demo.dto.calendar.CalendarEventResponse;
 import com.familyhub.demo.dto.calendar.CalendarWriteRequest;
-import com.familyhub.demo.model.CalendarEvent;
 import com.familyhub.demo.model.GoogleEvent;
 import com.familyhub.demo.model.GoogleEventStatus;
-import com.familyhub.demo.repository.CalendarEventRepository;
 import com.familyhub.demo.repository.GoogleCalendarRepository;
 import com.familyhub.demo.repository.GoogleEventRepository;
 import com.familyhub.demo.dto.InboxApproveRequest;
@@ -71,7 +69,6 @@ public class InboxReviewService {
     private final CalendarWriteService calendarWrites;
     private final GoogleCalendarRepository calendars;
     private final GoogleEventRepository cachedEvents;
-    private final CalendarEventRepository legacyEvents;
     private final PhotoService photoService;
     private final RecipeService recipes;
     private final MailReader reader;
@@ -83,7 +80,6 @@ public class InboxReviewService {
                               InboxImportRepository imports, InboxSenderRepository senders,
                               ParentPinService parentPinService, CalendarWriteService calendarWrites,
                               GoogleCalendarRepository calendars, GoogleEventRepository cachedEvents,
-                              CalendarEventRepository legacyEvents,
                               PhotoService photoService, RecipeService recipes, MailReader reader,
                               @Lazy InboxPoller poller, ObjectMapper json, Clock clock) {
         this.properties = properties;
@@ -95,7 +91,6 @@ public class InboxReviewService {
         this.calendarWrites = calendarWrites;
         this.calendars = calendars;
         this.cachedEvents = cachedEvents;
-        this.legacyEvents = legacyEvents;
         this.photoService = photoService;
         this.recipes = recipes;
         this.reader = reader;
@@ -191,9 +186,8 @@ public class InboxReviewService {
         CalendarWriteRequest wanted = InboxEventMapper.toRequest(corrected, familyMembers, sender, subject, zone)
                 .orElseThrow(() -> new BadRequestException("A correction needs the date and, unless it lasts all"
                         + " day, the start time."));
-        GoogleEvent existing = cached(added).orElseThrow(() -> legacyWaiting(added)
-                ? new BadRequestException("It can be changed once Google Calendar is connected again.")
-                : new ResourceNotFoundException("Calendar Event", added.getId()));
+        GoogleEvent existing = cached(added)
+                .orElseThrow(() -> new ResourceNotFoundException("Calendar Event", added.getId()));
         // Compared as calendar requests, so "2:15 PM" read back from the calendar equals the reader's.
         boolean same = InboxEventMapper.toRequest(asRead(existing, added, familyMembers, zone), familyMembers, sender,
                 subject, zone).filter(wanted::equals).isPresent();
@@ -220,12 +214,7 @@ public class InboxReviewService {
             return Optional.empty();
         }
         List<FamilyMember> familyMembers = members.findByFamily(family);
-        Optional<GoogleEvent> row = cached(added);
-        if (row.isPresent()) {
-            return Optional.of(asRead(row.get(), added, familyMembers, zone(family)));
-        }
-        // Added before Phase 4 and not copied to Google yet: read from the hub's own table.
-        return legacy(added).map(event -> asRead(event, added, familyMembers));
+        return cached(added).map(row -> asRead(row, added, familyMembers, zone(family)));
     }
 
     /** The cached Google event an import points at, by Google's ids. */
@@ -236,16 +225,6 @@ public class InboxReviewService {
         return calendars.findById(added.getGoogleCalendarId())
                 .flatMap(calendar -> cachedEvents.findByCalendarAndGoogleEventId(calendar, added.getGoogleEventId()))
                 .filter(row -> row.getStatus() != GoogleEventStatus.CANCELLED);
-    }
-
-    /** The hub's own pre-Phase 4 event an import points at, while it waits to be copied to Google. */
-    private Optional<CalendarEvent> legacy(InboxImport added) {
-        return added.getCalendarEventId() == null ? Optional.empty()
-                : legacyEvents.findById(added.getCalendarEventId()).filter(event -> event.getCopiedAt() == null);
-    }
-
-    private boolean legacyWaiting(InboxImport added) {
-        return added.getGoogleEventId() == null && legacy(added).isPresent();
     }
 
     private static ZoneId zone(Family family) {
@@ -276,19 +255,6 @@ public class InboxReviewService {
             end = event.getEndAt().atZone(zone).format(TWELVE_HOUR);
         }
         return new MailReading.ReadEvent(event.getTitle(), date, endDate, event.isAllDay(), start, end,
-                event.getLocation() == null ? "" : event.getLocation(), people, confidence(added),
-                uncertainty == null ? "" : uncertainty);
-    }
-
-    /** One of the hub's own pre-Phase 4 events in the reader's terms. */
-    private MailReading.ReadEvent asRead(CalendarEvent event, InboxImport added, List<FamilyMember> familyMembers) {
-        List<String> people = familyMembers.stream().filter(member -> member.getId().equals(event.getMember().getId()))
-                .map(FamilyMember::getName).toList();
-        String uncertainty = readEvent(added).uncertainty();
-        return new MailReading.ReadEvent(event.getTitle(), event.getDate().toString(),
-                event.getEndDate() == null ? "" : event.getEndDate().toString(), event.isAllDay(),
-                event.isAllDay() ? "" : event.getStartTime().format(TWELVE_HOUR),
-                event.isAllDay() ? "" : event.getEndTime().format(TWELVE_HOUR),
                 event.getLocation() == null ? "" : event.getLocation(), people, confidence(added),
                 uncertainty == null ? "" : uncertainty);
     }
@@ -349,9 +315,6 @@ public class InboxReviewService {
                 Optional<GoogleEvent> row = cached(added);
                 if (row.isPresent()) {
                     calendarWrites.delete(family, row.get().getId(), null);
-                } else {
-                    // Not copied to Google yet: it only lives in the hub's own table.
-                    legacy(added).ifPresent(legacyEvents::delete);
                 }
             } else if (added.getKind() == InboxImportKind.PHOTO && added.getPhotoId() != null) {
                 photoService.delete(family, added.getPhotoId());
@@ -434,7 +397,7 @@ public class InboxReviewService {
         }
         return new InboxImportResponse(item.getId(), item.getKind().name(), item.getStatus().name(), item.getTitle(),
                 item.getConfidence(), item.getCreatedAt(), item.getDecidedAt(), item.getMessage().getSender(),
-                item.getMessage().getSubject(), proposal, item.getCalendarEventId(), item.getRecipeId(),
+                item.getMessage().getSubject(), proposal, item.getRecipeId(),
                 item.getPhotoId());
     }
 

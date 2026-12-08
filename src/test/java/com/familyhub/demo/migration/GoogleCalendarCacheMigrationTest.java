@@ -156,7 +156,7 @@ class GoogleCalendarCacheMigrationTest {
                     + weekly + "', now())");
         }
 
-        flyway(schema, "latest").migrate();
+        flyway(schema, "38").migrate();
 
         try (Connection conn = connect(schema)) {
             assertThat(strings(conn, "SELECT summary || ':' || enabled FROM google_calendar "

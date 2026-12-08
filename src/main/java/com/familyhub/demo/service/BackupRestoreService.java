@@ -16,7 +16,6 @@ import com.familyhub.demo.dto.BackupDocument.RecipeBackup;
 import com.familyhub.demo.dto.RestoreSummary;
 import com.familyhub.demo.exception.BadRequestException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
-import com.familyhub.demo.model.CalendarEvent;
 import com.familyhub.demo.model.ChoreActivity;
 import com.familyhub.demo.model.ChoreCadence;
 import com.familyhub.demo.model.ChoreCompletionStatus;
@@ -268,7 +267,6 @@ public class BackupRestoreService {
         choreActivityRepository.deleteByFamily(family);
         chorePeriodCompletionRepository.deleteByFamily(family);
         choreTemplateRepository.deleteByFamily(family);
-        // The family's own events are kept: until they are copied to Google they live only here.
         sharedListItemRepository.deleteByFamilyId(family.getId());
         sharedListRepository.deleteByFamily(family);
         listCategoryRepository.deleteByFamily(family);

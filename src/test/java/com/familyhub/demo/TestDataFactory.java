@@ -1,7 +1,6 @@
 package com.familyhub.demo;
 
 import com.familyhub.demo.dto.*;
-import com.familyhub.demo.model.CalendarEvent;
 import com.familyhub.demo.model.ChoreCadence;
 import com.familyhub.demo.model.ChoreTemplate;
 import com.familyhub.demo.model.Family;
@@ -70,20 +69,6 @@ public final class TestDataFactory {
         return member;
     }
 
-    public static CalendarEvent createCalendarEvent(Family family, FamilyMember member) {
-        CalendarEvent event = new CalendarEvent();
-        event.setId(EVENT_ID);
-        event.setTitle("Test Event");
-        event.setStartTime(LocalTime.of(9, 0));
-        event.setEndTime(LocalTime.of(10, 0));
-        event.setDate(LocalDate.of(2025, 6, 15));
-        event.setFamily(family);
-        event.setMember(member);
-        event.setAllDay(false);
-        event.setLocation("Test Location");
-        return event;
-    }
-
     // --- DTO factories ---
 
     public static RegisterRequest createRegisterRequest() {
@@ -107,35 +92,6 @@ public final class TestDataFactory {
                 "member@test.com",
                 null
         );
-    }
-
-    public static CalendarEvent createRecurringCalendarEvent(Family family, FamilyMember member) {
-        CalendarEvent event = new CalendarEvent();
-        event.setId(UUID.randomUUID());
-        event.setTitle("Preschool");
-        event.setStartTime(LocalTime.of(9, 0));
-        event.setEndTime(LocalTime.of(12, 0));
-        event.setDate(LocalDate.of(2025, 6, 3));
-        event.setFamily(family);
-        event.setMember(member);
-        event.setAllDay(false);
-        event.setLocation("School");
-        event.setRecurrenceRule("FREQ=WEEKLY;BYDAY=TU,TH,FR");
-        return event;
-    }
-
-    public static CalendarEvent createMultiDayCalendarEvent(Family family, FamilyMember member) {
-        CalendarEvent event = new CalendarEvent();
-        event.setId(UUID.randomUUID());
-        event.setTitle("Vacation");
-        event.setStartTime(LocalTime.MIDNIGHT);
-        event.setEndTime(LocalTime.MIDNIGHT);
-        event.setDate(LocalDate.of(2025, 3, 7));
-        event.setEndDate(LocalDate.of(2025, 3, 9));
-        event.setFamily(family);
-        event.setMember(member);
-        event.setAllDay(true);
-        return event;
     }
 
     public static FamilyRequest createFamilyRequest() {

@@ -1,7 +1,6 @@
 package com.familyhub.demo.scheduler;
 
 import com.familyhub.demo.service.CalendarCacheSync;
-import com.familyhub.demo.service.LegacyEventBackfill;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -15,24 +14,20 @@ import org.springframework.stereotype.Component;
 public class CalendarCacheSyncScheduler {
 
     private final CalendarCacheSync sync;
-    private final LegacyEventBackfill backfill;
 
     /**
      * Creates the poller.
      *
-     * @param sync     the calendar cache sync
-     * @param backfill copies the families' own events to Google once they may
+     * @param sync the calendar cache sync
      */
-    public CalendarCacheSyncScheduler(CalendarCacheSync sync, LegacyEventBackfill backfill) {
+    public CalendarCacheSyncScheduler(CalendarCacheSync sync) {
         this.sync = sync;
-        this.backfill = backfill;
     }
 
-    /** Syncs every enabled calendar, then copies any of the families' own events that wait. */
+    /** Syncs every enabled calendar. */
     @Scheduled(fixedDelayString = "${google.calendar.poll-interval:PT60S}",
             initialDelayString = "${google.calendar.poll-initial-delay:PT30S}")
     public void pollCalendars() {
         sync.syncAll();
-        backfill.copyAll();
     }
 }

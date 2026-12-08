@@ -57,9 +57,6 @@ public class InboxImport {
     @Column(length = 10)
     private String confidence;
 
-    @Column(name = "calendar_event_id")
-    private UUID calendarEventId;
-
     /** Phase 4: the cached Google calendar the added event is on. */
     @Column(name = "google_calendar_id")
     private UUID googleCalendarId;

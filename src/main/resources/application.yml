@@ -65,7 +65,7 @@ inbox:
 
 
 # The family's Mealie recipe box. Off until all three are set. The token belongs to a
-# read-only Mealie user and stays on this server: browsers only get web-url.
+# Mealie "wall" user (no admin rights) and stays on this server: browsers only get web-url.
 mealie:
   base-url: ${MEALIE_BASE_URL:}
   web-url: ${MEALIE_WEB_URL:}

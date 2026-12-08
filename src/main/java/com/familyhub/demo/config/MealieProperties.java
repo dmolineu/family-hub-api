@@ -20,7 +20,7 @@ public class MealieProperties {
     private String baseUrl = "";
     /** Where a browser opens Mealie, e.g. https://recipes.example.com. */
     private String webUrl = "";
-    /** A Mealie API token of a read-only user. */
+    /** A Mealie API token (the "wall" user: no admin or manage rights). */
     private String apiToken = "";
     /** Mealie's group in recipe page addresses (/g/{group}/r/{slug}); "home" unless renamed. */
     private String groupSlug = "home";

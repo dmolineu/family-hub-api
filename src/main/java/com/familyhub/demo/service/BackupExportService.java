@@ -68,6 +68,7 @@ public class BackupExportService {
     private final AvatarPackService avatarPackService;
     private final RewardService rewardService;
     private final SportsTeamService sportsTeamService;
+    private final BirthdayContactService birthdayContactService;
     private final Clock clock;
 
     public BackupDocument export(Family principal) {
@@ -97,7 +98,8 @@ public class BackupExportService {
                 activity(family),
                 avatarPackService.exportAll(family),
                 rewardService.exportAll(family),
-                sportsTeamService.exportAll(family, memberRefs(family))
+                sportsTeamService.exportAll(family, memberRefs(family)),
+                birthdayContactService.exportAll(family)
         );
     }
 

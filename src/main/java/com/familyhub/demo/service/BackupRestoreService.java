@@ -90,6 +90,7 @@ public class BackupRestoreService {
     private final RewardService rewardService;
     private final PointRequestService pointRequestService;
     private final SportsTeamService sportsTeamService;
+    private final BirthdayContactService birthdayContactService;
     private final EntityManager entityManager;
 
     @Transactional
@@ -130,6 +131,7 @@ public class BackupRestoreService {
         int rewards = rewardService.replaceAll(document.rewards(), family, members);
         pointRequestService.deleteAll(family);
         int followedTeams = sportsTeamService.replaceAll(document.followedTeams(), family, members);
+        int birthdayContacts = birthdayContactService.replaceAll(document.birthdayContacts(), family);
 
         return new RestoreSummary(
                 document.members().size(),
@@ -142,7 +144,8 @@ public class BackupRestoreService {
                 avatarPacks,
                 rewards,
                 followedTeams,
-                document.events().size()
+                document.events().size(),
+                birthdayContacts
         );
     }
 

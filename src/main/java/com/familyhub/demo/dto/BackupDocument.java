@@ -51,7 +51,9 @@ public record BackupDocument(
         /** The rewards on offer; absent in backups taken before the shop existed. */
         @Valid List<RewardBackup> rewards,
         /** Teams the family follows; absent in backups taken before teams existed. Games re-sync. */
-        @Valid List<FollowedTeamBackup> followedTeams
+        @Valid List<FollowedTeamBackup> followedTeams,
+        /** Relatives and friends kept for their birthdays; absent in backups taken before them. */
+        @Valid List<BirthdayContactBackup> birthdayContacts
 ) {
     public static final int CURRENT_VERSION = 1;
 
@@ -88,6 +90,23 @@ public record BackupDocument(
         this(version, exportedAt, family, members, chores, lists, recipes, meals, events, themePacks, activity,
                 avatarPacks, rewards, null);
     }
+
+    /** The shape before birthday contacts existed. */
+    public BackupDocument(Integer version, Instant exportedAt, FamilyBackup family, List<MemberBackup> members,
+                          List<ChoreBackup> chores, ListsBackup lists, List<RecipeBackup> recipes,
+                          List<MealSlotBackup> meals, List<EventBackup> events, List<ThemePackBackup> themePacks,
+                          List<ActivityBackup> activity, List<AvatarPackBackup> avatarPacks,
+                          List<RewardBackup> rewards, List<FollowedTeamBackup> followedTeams) {
+        this(version, exportedAt, family, members, chores, lists, recipes, meals, events, themePacks, activity,
+                avatarPacks, rewards, followedTeams, null);
+    }
+
+    /** A relative or friend kept for their birthday; checked again on restore. */
+    public record BirthdayContactBackup(
+            @NotBlank String name,
+            @NotNull MemberBirthday birthday,
+            String avatarUrl
+    ) {}
 
     /** A team the family follows; {@code fans} are member refs in this file. */
     public record FollowedTeamBackup(

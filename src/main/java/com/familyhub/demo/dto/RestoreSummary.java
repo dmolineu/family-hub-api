@@ -6,7 +6,15 @@ package com.familyhub.demo.dto;
  * file's events are left out and counted in {@code eventsSkipped}.
  */
 public record RestoreSummary(int members, int chores, int lists, int recipes, int meals, int events, int themePacks,
-                             int avatarPacks, int rewards, int followedTeams, int eventsSkipped) {
+                             int avatarPacks, int rewards, int followedTeams, int eventsSkipped,
+                             int birthdayContacts) {
+
+    /** The shape before birthday contacts existed. */
+    public RestoreSummary(int members, int chores, int lists, int recipes, int meals, int events, int themePacks,
+                          int avatarPacks, int rewards, int followedTeams, int eventsSkipped) {
+        this(members, chores, lists, recipes, meals, events, themePacks, avatarPacks, rewards, followedTeams,
+                eventsSkipped, 0);
+    }
 
     /** The shape before Phase 4 left events out. */
     public RestoreSummary(int members, int chores, int lists, int recipes, int meals, int events, int themePacks,

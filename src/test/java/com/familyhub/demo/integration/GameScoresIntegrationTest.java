@@ -157,7 +157,8 @@ class GameScoresIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"score\": 5}"))
                 .andExpect(status().isBadRequest());
-        for (String game : List.of("fruit-chop", "mole-bop", "brick-breaker", "bubble-pop", "slide-merge")) {
+        for (String game : List.of("fruit-chop", "mole-bop", "brick-breaker", "bubble-pop", "slide-merge",
+                "pupduku")) {
             score(f, s, game, 1).andExpect(status().isOk());
         }
     }

@@ -128,7 +128,8 @@ class GameScoresIntegrationTest {
         Family f = familyWithAKid();
         String open = JsonPath.read(mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"memberId\": \"%s\", \"unlimited\": true}".formatted(f.momId())))
+                        .content("{\"memberId\": \"%s\", \"unlimited\": true, \"pin\": \"%s\"}"
+                                .formatted(f.momId(), MOM_PIN)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString(), "$.data.id");
 
@@ -212,10 +213,12 @@ class GameScoresIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    /** Starts a session; Mom's own game carries her PIN (parents need it, 2026-12-09). */
     private String session(Family f, String memberId, int minutes) throws Exception {
+        String pin = memberId.equals(f.momId()) ? ", \"pin\": \"" + MOM_PIN + "\"" : "";
         String body = mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"memberId\": \"%s\", \"minutes\": %d}".formatted(memberId, minutes)))
+                        .content("{\"memberId\": \"%s\", \"minutes\": %d%s}".formatted(memberId, minutes, pin)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.data.id");

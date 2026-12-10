@@ -160,7 +160,8 @@ class GamesIntegrationTest {
         // No limit: no end time; it runs until someone stops it.
         String open = JsonPath.read(mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"memberId\": \"%s\", \"unlimited\": true}".formatted(f.momId())))
+                        .content("{\"memberId\": \"%s\", \"unlimited\": true, \"approverMemberId\": \"%s\", \"pin\": \"%s\"}"
+                                .formatted(f.momId(), f.momId(), MOM_PIN)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.endsAt").doesNotExist())
                 .andExpect(jsonPath("$.data.points").value(0))
@@ -171,6 +172,27 @@ class GamesIntegrationTest {
         endSession(f, open);
         mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
                 .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    void aParentsOwnGameNeedsTheirPinSoKidsCantPlayFreeAsAParent() throws Exception {
+        // The user, 2026-12-09: parents play free, so a kid tapping a parent's name
+        // must not get free time. Kids themselves need no PIN while pinToStart is off.
+        Family f = familyWithAKid();
+        give(f, f.mayaId(), 100);
+        String noPin = "{\"memberId\": \"%s\", \"minutes\": 30}".formatted(f.momId());
+        String wrongPin = "{\"memberId\": \"%s\", \"minutes\": 30, \"approverMemberId\": \"%s\", \"pin\": \"0000\"}"
+                .formatted(f.momId(), f.momId());
+        for (String body : new String[] {noPin, wrongPin}) {
+            mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+
+        start(f, f.momId(), 30, null).andExpect(status().isCreated());
+        start(f, f.mayaId(), 10, null).andExpect(status().isCreated());
     }
 
     @Test
@@ -344,12 +366,16 @@ class GamesIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    /** Starts a session; a parent's own game carries Mom's PIN, as the screen sends it. */
     private org.springframework.test.web.servlet.ResultActions start(Family f, String memberId, int minutes,
                                                                      String game) throws Exception {
+        String pin = memberId.equals(f.momId())
+                ? ", \"approverMemberId\": \"%s\", \"pin\": \"%s\"".formatted(f.momId(), MOM_PIN)
+                : "";
         return mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"memberId\": \"%s\", \"minutes\": %d, \"game\": %s}"
-                        .formatted(memberId, minutes, game == null ? "null" : "\"" + game + "\"")));
+                .content("{\"memberId\": \"%s\", \"minutes\": %d, \"game\": %s%s}"
+                        .formatted(memberId, minutes, game == null ? "null" : "\"" + game + "\"", pin)));
     }
 
     private void endSession(Family f, String id) throws Exception {

@@ -105,7 +105,9 @@ public class GameService {
      *
      * @throws ResourceNotFoundException for a member of another family (404)
      * @throws BadRequestException       for a length that isn't whole blocks (400)
-     * @throws AccessDeniedException     when a parent's PIN is needed and missing or wrong (403)
+     * @throws AccessDeniedException     when a parent's PIN is needed and missing or wrong (403): always
+     *                                   the playing parent's own for a parent's game, and an approving
+     *                                   parent's for a kid's when the family asks for one
      * @throws ConflictException         when games are off, a kid's session costs more than the most
      *                                   allowed, a limit says no, the member is already playing, or
      *                                   their free points don't cover it (409)
@@ -147,6 +149,13 @@ public class GameService {
                         .formatted(member.getName(), s.getMaxPointsPerSession(), minutes, cost));
             }
             checkKidLimits(family, s, member, minutes, now, request);
+        } else {
+            // Parents play free, so their own PIN proves it is them and not a kid
+            // tapping a parent's name for free time (user, 2026-12-09).
+            if (request.pin() == null || request.pin().isBlank()) {
+                throw new AccessDeniedException(member.getName() + "'s PIN is needed to play.");
+            }
+            parentPinService.verify(family, member.getId(), request.pin());
         }
         int free = cost == 0 ? 0
                 : choreActivityRepository.sumPoints(member) - rewardRedemptionRepository.sumPendingPoints(member);

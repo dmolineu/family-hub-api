@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 import java.net.http.HttpClient;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -102,6 +103,83 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
             ));
         }
         return new Forecast(Instant.now(), conditions, List.copyOf(days));
+    }
+
+    @Override
+    public DetailedForecast detailedForecast(double latitude, double longitude) {
+        // timezone=auto: a saved place's times are its own (Omaha in Central time), and
+        // forecast_hours counts from the current hour rather than from midnight.
+        JsonNode body = restClient.get()
+                .uri(properties.getForecastUrl()
+                                + "?latitude={lat}&longitude={lon}"
+                                + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,"
+                                + "wind_gusts_10m,wind_direction_10m,uv_index,precipitation,weather_code,is_day"
+                                + "&hourly=temperature_2m,weather_code,is_day,precipitation_probability"
+                                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
+                                + "precipitation_sum,uv_index_max,wind_speed_10m_max,sunrise,sunset"
+                                + "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch"
+                                + "&timezone=auto&forecast_days={days}&forecast_hours={hours}",
+                        latitude, longitude, properties.getDetailDays(), properties.getDetailHours())
+                .retrieve()
+                .body(JsonNode.class);
+        if (body == null) {
+            throw new IllegalStateException("Empty forecast response");
+        }
+
+        JsonNode current = body.path("current");
+        DetailedForecast.Current now = new DetailedForecast.Current(
+                current.path("temperature_2m").asDouble(),
+                current.path("apparent_temperature").asDouble(),
+                current.path("relative_humidity_2m").asInt(),
+                current.path("wind_speed_10m").asDouble(),
+                current.path("wind_gusts_10m").asDouble(),
+                current.path("wind_direction_10m").asInt(),
+                current.path("uv_index").asDouble(),
+                current.path("precipitation").asDouble(),
+                current.path("weather_code").asInt(),
+                current.path("is_day").asInt() == 1
+        );
+
+        JsonNode hourly = body.path("hourly");
+        JsonNode hourTimes = hourly.path("time");
+        List<DetailedForecast.Hour> hours = new ArrayList<>();
+        for (int i = 0; i < hourTimes.size(); i++) {
+            hours.add(new DetailedForecast.Hour(
+                    LocalDateTime.parse(hourTimes.get(i).asString()),
+                    hourly.path("temperature_2m").path(i).asDouble(),
+                    hourly.path("weather_code").path(i).asInt(),
+                    hourly.path("is_day").path(i).asInt() == 1,
+                    intOrNull(hourly.path("precipitation_probability").path(i))
+            ));
+        }
+
+        JsonNode daily = body.path("daily");
+        JsonNode dates = daily.path("time");
+        List<DetailedForecast.Day> days = new ArrayList<>();
+        for (int i = 0; i < dates.size(); i++) {
+            days.add(new DetailedForecast.Day(
+                    LocalDate.parse(dates.get(i).asString()),
+                    daily.path("weather_code").path(i).asInt(),
+                    daily.path("temperature_2m_max").path(i).asDouble(),
+                    daily.path("temperature_2m_min").path(i).asDouble(),
+                    intOrNull(daily.path("precipitation_probability_max").path(i)),
+                    daily.path("precipitation_sum").path(i).asDouble(),
+                    daily.path("uv_index_max").path(i).asDouble(),
+                    daily.path("wind_speed_10m_max").path(i).asDouble(),
+                    dateTimeOrNull(daily.path("sunrise").path(i)),
+                    dateTimeOrNull(daily.path("sunset").path(i))
+            ));
+        }
+        return new DetailedForecast(Instant.now(), textOrNull(body, "timezone"), now, List.copyOf(hours), List.copyOf(days));
+    }
+
+    private static Integer intOrNull(JsonNode value) {
+        return value.isMissingNode() || value.isNull() ? null : value.asInt();
+    }
+
+    /** Polar days have no sunrise or sunset; Open-Meteo sends null or nothing then. */
+    private static LocalDateTime dateTimeOrNull(JsonNode value) {
+        return value.isMissingNode() || value.isNull() ? null : LocalDateTime.parse(value.asString());
     }
 
     private static String textOrNull(JsonNode node, String field) {

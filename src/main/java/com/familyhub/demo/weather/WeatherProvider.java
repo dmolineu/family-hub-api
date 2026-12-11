@@ -9,4 +9,10 @@ public interface WeatherProvider {
 
     /** Current conditions plus the next few days for a point, in the given IANA zone. */
     Forecast forecast(double latitude, double longitude, String timezone);
+
+    /**
+     * The Weather screen's forecast for a point: conditions now, the next 24 hours and the
+     * next days, in the place's own time zone (the provider works it out).
+     */
+    DetailedForecast detailedForecast(double latitude, double longitude);
 }

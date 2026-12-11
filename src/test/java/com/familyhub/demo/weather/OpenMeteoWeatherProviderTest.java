@@ -8,6 +8,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -82,5 +83,62 @@ class OpenMeteoWeatherProviderTest {
         assertThat(forecast.daily().get(0).precipitationChance()).isEqualTo(10);
         assertThat(forecast.daily().get(1).weatherCode()).isEqualTo(63);
         assertThat(forecast.daily().get(1).precipitationChance()).isNull();
+    }
+
+    @Test
+    void detailedForecast_asksForLocalTimeImperialUnitsAndParsesEverything() {
+        server.expect(requestTo(startsWith("https://api.open-meteo.com/v1/forecast")))
+                .andExpect(queryParam("latitude", "41.2565"))
+                .andExpect(queryParam("longitude", "-95.9345"))
+                .andExpect(queryParam("timezone", "auto"))
+                .andExpect(queryParam("temperature_unit", "fahrenheit"))
+                .andExpect(queryParam("wind_speed_unit", "mph"))
+                .andExpect(queryParam("precipitation_unit", "inch"))
+                .andExpect(queryParam("forecast_days", "7"))
+                .andExpect(queryParam("forecast_hours", "24"))
+                .andRespond(withSuccess("""
+                        {"timezone":"America/Chicago",
+                         "current":{"time":"2026-12-11T15:00","temperature_2m":32.6,"apparent_temperature":25.9,
+                                    "relative_humidity_2m":81,"wind_speed_10m":11.8,"wind_gusts_10m":20.6,
+                                    "wind_direction_10m":312,"uv_index":1.6,"precipitation":0.02,
+                                    "weather_code":71,"is_day":1},
+                         "hourly":{"time":["2026-12-11T15:00","2026-12-11T16:00"],"temperature_2m":[32.6,31.2],
+                                   "weather_code":[71,3],"is_day":[1,0],"precipitation_probability":[40,null]},
+                         "daily":{"time":["2026-12-11"],"weather_code":[73],"temperature_2m_max":[35.9],
+                                  "temperature_2m_min":[21.7],"precipitation_probability_max":[55],
+                                  "precipitation_sum":[0.13],"uv_index_max":[2.7],"wind_speed_10m_max":[17.6],
+                                  "sunrise":["2026-12-11T07:40"],"sunset":["2026-12-11T16:54"]}}
+                        """, MediaType.APPLICATION_JSON));
+
+        DetailedForecast forecast = provider.detailedForecast(41.2565, -95.9345);
+
+        assertThat(forecast.timezone()).isEqualTo("America/Chicago");
+        assertThat(forecast.current().temperature()).isEqualTo(32.6);
+        assertThat(forecast.current().feelsLike()).isEqualTo(25.9);
+        assertThat(forecast.current().humidity()).isEqualTo(81);
+        assertThat(forecast.current().windSpeed()).isEqualTo(11.8);
+        assertThat(forecast.current().windGusts()).isEqualTo(20.6);
+        assertThat(forecast.current().windDirection()).isEqualTo(312);
+        assertThat(forecast.current().uvIndex()).isEqualTo(1.6);
+        assertThat(forecast.current().precipitation()).isEqualTo(0.02);
+        assertThat(forecast.current().weatherCode()).isEqualTo(71);
+        assertThat(forecast.current().isDay()).isTrue();
+        assertThat(forecast.hourly()).hasSize(2);
+        assertThat(forecast.hourly().get(0).time()).isEqualTo(LocalDateTime.of(2026, 12, 11, 15, 0));
+        assertThat(forecast.hourly().get(0).precipitationChance()).isEqualTo(40);
+        assertThat(forecast.hourly().get(1).isDay()).isFalse();
+        assertThat(forecast.hourly().get(1).precipitationChance()).isNull();
+        assertThat(forecast.daily()).hasSize(1);
+        DetailedForecast.Day day = forecast.daily().get(0);
+        assertThat(day.date()).isEqualTo(LocalDate.of(2026, 12, 11));
+        assertThat(day.weatherCode()).isEqualTo(73);
+        assertThat(day.high()).isEqualTo(35.9);
+        assertThat(day.low()).isEqualTo(21.7);
+        assertThat(day.precipitationChance()).isEqualTo(55);
+        assertThat(day.precipitationSum()).isEqualTo(0.13);
+        assertThat(day.uvIndexMax()).isEqualTo(2.7);
+        assertThat(day.windSpeedMax()).isEqualTo(17.6);
+        assertThat(day.sunrise()).isEqualTo(LocalDateTime.of(2026, 12, 11, 7, 40));
+        assertThat(day.sunset()).isEqualTo(LocalDateTime.of(2026, 12, 11, 16, 54));
     }
 }

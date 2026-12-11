@@ -18,11 +18,22 @@ public record GameSessionRequest(
         UUID approverMemberId,
         String pin,
         /** A parent playing until someone stops it (user, 2026-12-01). */
-        Boolean unlimited
+        Boolean unlimited,
+        /**
+         * A parent lets a kid play anyway past chores first, the daily cap or the allowed
+         * hours; needs that parent's PIN in {@code approverMemberId} and {@code pin}
+         * (user, 2026-12-10). Points are still paid.
+         */
+        Boolean parentOverride
 ) {
 
     /** True for a session with no time limit. */
     public boolean isUnlimited() {
         return Boolean.TRUE.equals(unlimited);
+    }
+
+    /** True when a parent is letting a kid play past the kids' limits. */
+    public boolean isParentOverride() {
+        return Boolean.TRUE.equals(parentOverride);
     }
 }

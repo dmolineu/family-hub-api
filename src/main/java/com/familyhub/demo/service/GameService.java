@@ -110,7 +110,9 @@ public class GameService {
      *                                   parent's for a kid's when the family asks for one
      * @throws ConflictException         when games are off, a kid's session costs more than the most
      *                                   allowed, a limit says no, the member is already playing, or
-     *                                   their free points don't cover it (409)
+     *                                   their free points don't cover it (409); a kids' limit (chores
+     *                                   first, the daily cap, the hours) carries code KID_LIMIT, which
+     *                                   {@code parentOverride} with a parent's PIN lifts
      */
     @Transactional
     public GameSessionResponse start(Family family, GameSessionRequest request) {
@@ -208,6 +210,18 @@ public class GameService {
 
     private void checkKidLimits(Family family, GameSettings s, FamilyMember member, int minutes, Instant now,
                                 GameSessionRequest request) {
+        if (request.isParentOverride()) {
+            // "Play anyway" (user, 2026-12-10): a parent's PIN lifts chores first, the daily
+            // cap and the hours. It also counts as the OK pinToStart asks for. Points are
+            // checked by the caller as usual.
+            if (request.approverMemberId() == null || request.pin() == null || request.pin().isBlank()) {
+                throw new AccessDeniedException("A parent's PIN is needed to play anyway.");
+            }
+            parentPinService.verify(family, request.approverMemberId(), request.pin());
+            log.info("Kids' game limits lifted by a parent, familyId={}, memberId={}, approverId={}",
+                    family.getId(), member.getId(), request.approverMemberId());
+            return;
+        }
         ZoneId zone = ZoneId.of(FamilyTimezoneResolver.resolveStoredTimezoneOrDefault(family.getTimezone()));
         ZonedDateTime local = now.atZone(zone);
         if (s.isAllowedHoursEnabled()) {
@@ -220,11 +234,13 @@ public class GameService {
             if (minutes > left) {
                 throw new ConflictException(left <= 0
                         ? member.getName() + " has used today's game time."
-                        : "%s has %d more minutes of games today.".formatted(member.getName(), left));
+                        : "%s has %d more minutes of games today.".formatted(member.getName(), left),
+                        ConflictException.KID_LIMIT);
             }
         }
         if (s.isChoresFirst() && choresLeftToday(family, member) > 0) {
-            throw new ConflictException(member.getName() + " has chores to finish first.");
+            throw new ConflictException(member.getName() + " has chores to finish first.",
+                    ConflictException.KID_LIMIT);
         }
         if (s.isPinToStart()) {
             if (request.approverMemberId() == null || request.pin() == null || request.pin().isBlank()) {
@@ -244,7 +260,7 @@ public class GameService {
                 ? !now.isBefore(from) || now.isBefore(until)
                 : !now.isBefore(from) && now.isBefore(until);
         if (!open) {
-            throw new ConflictException("Games open at " + CLOCK.format(from) + ".");
+            throw new ConflictException("Games open at " + CLOCK.format(from) + ".", ConflictException.KID_LIMIT);
         }
         long left = Duration.between(now, until).toMinutes();
         if (left < 0) {
@@ -252,7 +268,7 @@ public class GameService {
         }
         if (minutes > left) {
             throw new ConflictException("Games close at %s; there's time for %d minutes."
-                    .formatted(CLOCK.format(until), left));
+                    .formatted(CLOCK.format(until), left), ConflictException.KID_LIMIT);
         }
     }
 

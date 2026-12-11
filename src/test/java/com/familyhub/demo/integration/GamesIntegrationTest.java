@@ -311,6 +311,51 @@ class GamesIntegrationTest {
     }
 
     @Test
+    void aParentsPinLetsAKidPlayAnywayPastChoresTheDailyCapAndTheHours() throws Exception {
+        Family f = familyWithAKid();
+        give(f, f.mayaId(), 100);
+        mockMvc.perform(post("/api/chores/templates").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Tidy room", "assignedToMemberIds": ["%s"], "cadence": "DAILY",
+                                 "activeFrom": "2026-01-01", "points": 1}""".formatted(f.mayaId())))
+                .andExpect(status().isCreated());
+        LocalTime now = LocalTime.now(ZoneId.of("America/Los_Angeles"));
+        saveSettings(f, ("\"choresFirst\": true, \"dailyCapEnabled\": true, \"dailyCapMinutes\": 10, "
+                + "\"allowedHoursEnabled\": true, \"allowedFrom\": \"%s\", \"allowedUntil\": \"%s\"")
+                .formatted(now.plusHours(2).format(HH_MM), now.plusHours(3).format(HH_MM)));
+
+        // Each of the three says no with a code the screen offers "Play anyway" for.
+        start(f, f.mayaId(), 10, null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("KID_LIMIT"));
+
+        // The override needs a real parent's right PIN; a kid can't approve herself.
+        startAnyway(f, f.mayaId(), 10, f.momId(), null).andExpect(status().isForbidden());
+        startAnyway(f, f.mayaId(), 10, f.momId(), "0000").andExpect(status().isForbidden());
+        startAnyway(f, f.mayaId(), 10, f.mayaId(), MOM_PIN).andExpect(status().isForbidden());
+
+        // Hours closed, chores left: Mom's PIN lets her play anyway.
+        String first = JsonPath.read(startAnyway(f, f.mayaId(), 10, f.momId(), MOM_PIN)
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.data.id");
+        endSession(f, first);
+
+        // The cap is now used up as well; the PIN still lets her play.
+        startAnyway(f, f.mayaId(), 10, f.momId(), MOM_PIN).andExpect(status().isCreated());
+    }
+
+    @Test
+    void playingAnywayStillCostsPoints() throws Exception {
+        Family f = familyWithAKid();
+        saveSettings(f, "\"choresFirst\": true");
+        startAnyway(f, f.mayaId(), 10, f.momId(), MOM_PIN)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("points free")))
+                .andExpect(jsonPath("$.code").doesNotExist());
+    }
+
+    @Test
     void gamesSwitchedOffSellNothing() throws Exception {
         Family f = familyWithAKid();
         give(f, f.mayaId(), 100);
@@ -376,6 +421,18 @@ class GamesIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"memberId\": \"%s\", \"minutes\": %d, \"game\": %s%s}"
                         .formatted(memberId, minutes, game == null ? "null" : "\"" + game + "\"", pin)));
+    }
+
+    /** A kid's session a parent lets go ahead past the kids' limits ("Play anyway"). */
+    private org.springframework.test.web.servlet.ResultActions startAnyway(Family f, String memberId, int minutes,
+                                                                           String approverId, String pin)
+            throws Exception {
+        return mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"memberId": "%s", "minutes": %d, "parentOverride": true,
+                         "approverMemberId": "%s", "pin": %s}"""
+                        .formatted(memberId, minutes, approverId, pin == null ? "null" : "\"" + pin + "\"")));
     }
 
     private void endSession(Family f, String id) throws Exception {

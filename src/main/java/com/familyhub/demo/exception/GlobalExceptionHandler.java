@@ -106,7 +106,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex, HttpServletRequest request) {
         log.warn("Conflict: {} {}, message={}", request.getMethod(), request.getRequestURI(), ex.getMessage());
-        return buildErrorResponse(HttpStatus.CONFLICT, request, ex.getMessage());
+        ErrorResponse error = new ErrorResponse(HttpStatus.CONFLICT.value(), request.getRequestURI(),
+                ex.getMessage(), java.time.Instant.now(), null, ex.getCode().orElse(null));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)

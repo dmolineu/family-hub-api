@@ -49,12 +49,78 @@ class OpenMeteoWeatherProviderTest {
         assertThat(result.get().timezone()).isEqualTo("America/Los_Angeles");
     }
 
+    private static final String OMAHA = """
+            {"results":[{"id":5074472,"name":"Omaha","latitude":41.25626,"longitude":-95.94043,
+              "country":"United States","admin1":"Nebraska","timezone":"America/Chicago"}]}
+            """;
+    private static final String NOTHING = "{\"generationtime_ms\":0.5}";
+
+    private void expectSearch(String encodedName, String body) {
+        server.expect(requestTo(startsWith("https://geocoding-api.open-meteo.com/v1/search")))
+                .andExpect(queryParam("name", encodedName))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+    }
+
+    @Test
+    void geocode_foundAsTyped_asksOnce() {
+        expectSearch("Omaha%2C%20NE", OMAHA);
+
+        assertThat(provider.geocode("Omaha, NE")).map(GeoLocation::displayName).contains("Omaha, Nebraska");
+        server.verify();
+    }
+
+    // Open-Meteo finds "Omaha, NE" but not "Omaha NE" (seen 2026-12-11, when the
+    // user could not add Omaha or other places): the comma is tried for them.
+    @Test
+    void geocode_cityAndStateWithoutAComma_triesThemWithOne() {
+        expectSearch("Omaha%20NE", NOTHING);
+        expectSearch("Omaha%2C%20NE", OMAHA);
+
+        assertThat(provider.geocode("Omaha NE")).map(GeoLocation::displayName).contains("Omaha, Nebraska");
+        server.verify();
+    }
+
+    @Test
+    void geocode_aTwoWordState_isTriedAfterAOneWordOne() {
+        expectSearch("New%20York%20New%20York", NOTHING);
+        expectSearch("New%20York%20New%2C%20York", NOTHING);
+        expectSearch("New%20York%2C%20New%20York", """
+                {"results":[{"id":5128581,"name":"New York","latitude":40.71427,"longitude":-74.00597,
+                  "country":"United States","admin1":"New York","timezone":"America/New_York"}]}
+                """);
+
+        assertThat(provider.geocode("New York New York")).map(GeoLocation::displayName)
+                .contains("New York, New York");
+        server.verify();
+    }
+
+    // "Omaha, NE 68102" finds nothing, but the ZIP code alone does.
+    @Test
+    void geocode_aZipCodeAfterTheState_isTriedAlone() {
+        expectSearch("Omaha%2C%20NE%2068102", NOTHING);
+        expectSearch("68102", OMAHA);
+
+        assertThat(provider.geocode("Omaha, NE 68102")).map(GeoLocation::displayName)
+                .contains("Omaha, Nebraska");
+        server.verify();
+    }
+
+    @Test
+    void geocode_nothingInAnyForm_isEmpty() {
+        expectSearch("Nowhere%20Land", NOTHING);
+        expectSearch("Nowhere%2C%20Land", NOTHING);
+
+        assertThat(provider.geocode("Nowhere Land")).isEmpty();
+        server.verify();
+    }
+
     @Test
     void geocode_withNoResults_isEmpty() {
         server.expect(requestTo(startsWith("https://geocoding-api.open-meteo.com/v1/search")))
                 .andRespond(withSuccess("{\"generationtime_ms\":0.5}", MediaType.APPLICATION_JSON));
 
         assertThat(provider.geocode("zzzz")).isEmpty();
+        server.verify();
     }
 
     @Test

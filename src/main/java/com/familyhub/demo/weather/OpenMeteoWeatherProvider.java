@@ -14,12 +14,20 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Open-Meteo implementation: free for non-commercial use, no key, JSON over HTTPS. */
 @Component
 public class OpenMeteoWeatherProvider implements WeatherProvider {
+    /** A US ZIP code, alone or ZIP+4. */
+    private static final Pattern ZIP_CODE = Pattern.compile("\\b\\d{5}(?:-\\d{4})?\\b");
+
     private final RestClient restClient;
     private final WeatherProperties properties;
 
@@ -44,11 +52,59 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
         this.properties = properties;
     }
 
+    /**
+     * Finds a place by what a parent typed, trying the other ways of writing it
+     * (see {@link #searchForms}) when the typed form finds nothing.
+     */
     @Override
     public Optional<GeoLocation> geocode(String query) {
+        for (String candidate : searchForms(query)) {
+            Optional<GeoLocation> found = search(candidate);
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The ways to ask for a place, as typed first. Open-Meteo matches "Omaha, NE"
+     * but neither "Omaha NE" nor "Omaha, NE 68102" (seen 2026-12-11, when the
+     * family could not add Omaha): a ZIP code is then tried alone, and words
+     * without a comma are tried with one before the last word or two, for a
+     * state like "NE" or "New York". Each form is asked only once.
+     */
+    static List<String> searchForms(String query) {
+        Set<String> forms = new LinkedHashSet<>();
+        String typed = query.trim().replaceAll("\\s+", " ");
+        forms.add(typed);
+
+        Matcher zip = ZIP_CODE.matcher(typed);
+        String rest = typed;
+        if (zip.find()) {
+            forms.add(zip.group());
+            rest = (typed.substring(0, zip.start()) + typed.substring(zip.end()))
+                    .replaceAll("\\s+", " ").replaceAll("[\\s,]+$", "").trim();
+            if (!rest.isEmpty()) {
+                forms.add(rest);
+            }
+        }
+
+        if (!rest.contains(",")) {
+            String[] words = rest.split(" ");
+            for (int stateWords = 1; stateWords <= 2 && stateWords < words.length; stateWords++) {
+                int split = words.length - stateWords;
+                forms.add(String.join(" ", Arrays.copyOfRange(words, 0, split))
+                        + ", " + String.join(" ", Arrays.copyOfRange(words, split, words.length)));
+            }
+        }
+        return List.copyOf(forms);
+    }
+
+    private Optional<GeoLocation> search(String name) {
         // Template variables are encoded strictly ("San Diego" -> San%20Diego).
         JsonNode body = restClient.get()
-                .uri(properties.getGeocodingUrl() + "?name={name}&count=1&language=en&format=json", query)
+                .uri(properties.getGeocodingUrl() + "?name={name}&count=1&language=en&format=json", name)
                 .retrieve()
                 .body(JsonNode.class);
         JsonNode results = body == null ? null : body.path("results");

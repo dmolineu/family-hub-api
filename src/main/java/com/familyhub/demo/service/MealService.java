@@ -27,6 +27,7 @@ import com.familyhub.demo.model.RecipeConstraints;
 import com.familyhub.demo.repository.MealSlotRepository;
 import com.familyhub.demo.repository.RecipeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,8 +48,17 @@ import java.util.stream.Collectors;
 public class MealService {
     private final MealSlotRepository mealSlotRepository;
     private final RecipeRepository recipeRepository;
+    @Autowired(required = false)
+    private MealieService mealieService;
+
+    private boolean mealieEnabled() {
+        return mealieService != null && mealieService.isEnabled();
+    }
 
     public MealBoardResponse getBoard(LocalDate weekStartDate, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.getMealBoard(weekStartDate);
+        }
         validateWeekStartDate(weekStartDate);
         List<MealSlot> slots = mealSlotRepository.findByFamilyAndWeekStartDateOrderByDayIndexAscMealTypeAsc(
                 family,
@@ -80,6 +90,9 @@ public class MealService {
 
     @Transactional
     public MealSlotResponse upsertSlot(UpsertMealSlotRequest request, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.upsertMealSlot(request);
+        }
         validateWeekStartDate(request.weekStartDate());
         MealSlot slot = mealSlotRepository.findByFamilyAndWeekStartDateAndDayIndexAndMealType(
                 family,
@@ -96,6 +109,9 @@ public class MealService {
 
     @Transactional
     public MealBoardResponse savePlan(SaveMealPlanRequest request, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.saveMealPlan(request);
+        }
         validateWeekStartDate(request.weekStartDate());
         validateUniqueTargets(request.slots());
 
@@ -140,6 +156,9 @@ public class MealService {
 
     @Transactional
     public MealBoardResponse moveSlot(MoveMealSlotRequest request, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.moveMealSlot(request);
+        }
         validateWeekStartDate(request.sourceWeekStartDate());
         validateWeekStartDate(request.destinationWeekStartDate());
         MealSlot source = getSourceSlot(
@@ -176,6 +195,9 @@ public class MealService {
 
     @Transactional
     public MealBoardResponse duplicateSlot(DuplicateMealSlotRequest request, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.duplicateMealSlot(request);
+        }
         validateWeekStartDate(request.sourceWeekStartDate());
         validateWeekStartDate(request.destinationWeekStartDate());
         MealSlot source = getSourceSlot(
@@ -209,6 +231,9 @@ public class MealService {
 
     @Transactional
     public MealBoardResponse removeSlot(RemoveMealSlotRequest request, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.removeMealSlot(request);
+        }
         validateWeekStartDate(request.weekStartDate());
         MealSlot slot = getSourceSlot(
                 family,

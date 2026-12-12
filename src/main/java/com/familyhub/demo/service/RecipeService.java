@@ -8,6 +8,7 @@ import com.familyhub.demo.dto.UpdateRecipeRequest;
 import com.familyhub.demo.exception.BadRequestException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
 import com.familyhub.demo.mapper.RecipeMapper;
+import com.familyhub.demo.mealie.MealieService;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.model.Recipe;
 import com.familyhub.demo.model.RecipeIngredient;
@@ -15,6 +16,7 @@ import com.familyhub.demo.model.RecipeInstruction;
 import com.familyhub.demo.model.RecipeTag;
 import com.familyhub.demo.repository.RecipeRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,8 +29,17 @@ import java.util.UUID;
 public class RecipeService {
     private final RecipeRepository recipeRepository;
     private final RecipeImportService recipeImportService;
+    @Autowired(required = false)
+    private MealieService mealieService;
+
+    private boolean mealieEnabled() {
+        return mealieService != null && mealieService.isEnabled();
+    }
 
     public List<RecipeSummaryResponse> getRecipes(Family family) {
+        if (mealieEnabled()) {
+            return mealieService.listRecipes();
+        }
         return recipeRepository.findByFamilyForSummary(family)
                 .stream()
                 .map(RecipeMapper::toSummaryDto)
@@ -36,6 +47,9 @@ public class RecipeService {
     }
 
     public RecipeDetailResponse getRecipe(UUID id, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.getRecipeDetail(id);
+        }
         return RecipeMapper.toDetailDto(getRecipeOrThrow(id, family));
     }
 
@@ -47,11 +61,18 @@ public class RecipeService {
      */
     @Transactional
     public void deleteRecipe(UUID id, Family family) {
+        if (mealieEnabled()) {
+            mealieService.deleteRecipe(id);
+            return;
+        }
         recipeRepository.delete(getRecipeOrThrow(id, family));
     }
 
     @Transactional
     public RecipeDetailResponse createRecipe(CreateRecipeRequest request, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.createRecipe(request);
+        }
         Recipe recipe = new Recipe();
         recipe.setFamily(family);
         recipe.setTitle(RecipeFieldValidator.requiredTitle(request.title()));
@@ -99,6 +120,9 @@ public class RecipeService {
 
     @Transactional
     public RecipeDetailResponse importRecipe(ImportRecipeRequest request, Family family) {
+        if (mealieEnabled()) {
+            return mealieService.importRecipeByUrl(request.url().trim());
+        }
         Recipe recipe = new Recipe();
         try {
             ImportedRecipe imported = recipeImportService.importFromUrl(request.url().trim());

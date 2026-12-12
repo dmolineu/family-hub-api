@@ -124,4 +124,64 @@ class MealieServiceTest {
         assertThatThrownBy(() -> MealieService.normalizeSlug("Fish Tacos")).isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> MealieService.normalizeSlug("a".repeat(201))).isInstanceOf(BadRequestException.class);
     }
+
+    @Test
+    void listRecipesMapsMealieLibraryIntoFamilyHubSummaries() {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        given(client.search("", MealieService.LIBRARY_LIMIT)).willReturn(List.of(
+                new MealieRecipeSummary(id.toString(), "greek-chicken", "Greek Chicken", true,
+                        List.of("Healthy", "Grill"), java.time.LocalDateTime.of(2026, 12, 12, 12, 0))));
+
+        var list = service.listRecipes();
+
+        assertThat(list).hasSize(1);
+        assertThat(list.get(0).id()).isEqualTo(id);
+        assertThat(list.get(0).title()).isEqualTo("Greek Chicken");
+        assertThat(list.get(0).mealieSlug()).isEqualTo("greek-chicken");
+        assertThat(list.get(0).tags()).containsExactly("Healthy", "Grill");
+        assertThat(list.get(0).imageUrl()).contains(id.toString());
+    }
+
+    @Test
+    void getMealBoardMapsMealieMealPlansAndSidesToWeeklySlots() {
+        java.time.LocalDate sunday = java.time.LocalDate.of(2026, 12, 13);
+        java.util.UUID recipeId = java.util.UUID.randomUUID();
+        given(client.mealPlans(sunday, sunday.plusDays(6))).willReturn(List.of(
+                new MealieMealPlan(10L, sunday, "dinner", "", "Grill outside",
+                        recipeId.toString(), "greek-chicken", "Greek Chicken", true),
+                new MealieMealPlan(11L, sunday, "side", "Roasted Broccoli", "",
+                        null, null, null, false)));
+
+        var board = service.getMealBoard(sunday);
+
+        assertThat(board.days()).hasSize(7);
+        var sundayDinner = board.days().get(0).slots().stream()
+                .filter(s -> s.mealType() == com.familyhub.demo.model.MealType.DINNER)
+                .findFirst().orElseThrow();
+        assertThat(sundayDinner.primary().title()).isEqualTo("Greek Chicken");
+        assertThat(sundayDinner.primary().mealieSlug()).isEqualTo("greek-chicken");
+        assertThat(sundayDinner.extras()).hasSize(1);
+        assertThat(sundayDinner.extras().get(0).title()).isEqualTo("Roasted Broccoli");
+    }
+
+    @Test
+    void groceryListsReadAndClearMealieShoppingList() {
+        java.util.UUID listId = java.util.UUID.randomUUID();
+        java.util.UUID item1 = java.util.UUID.randomUUID();
+        java.util.UUID item2 = java.util.UUID.randomUUID();
+        given(client.shoppingLists()).willReturn(List.of(new MealieShoppingListSummary(listId.toString(), "Groceries")));
+        given(client.shoppingList(listId.toString())).willReturn(Optional.of(new MealieShoppingListDetail(
+                listId.toString(), "Groceries", List.of(
+                        new MealieShoppingItem(item1.toString(), listId.toString(), "Apples", false, null, null, null, null),
+                        new MealieShoppingItem(item2.toString(), listId.toString(), "Milk", true, null, null, null, null)),
+                null, null)));
+
+        var lists = service.getGroceryLists();
+        assertThat(lists).hasSize(1);
+        assertThat(lists.get(0).totalItems()).isEqualTo(2);
+        assertThat(lists.get(0).completedItems()).isEqualTo(1);
+
+        var cleared = service.clearCompletedGroceryItems(listId);
+        assertThat(cleared.removedCount()).isEqualTo(1);
+    }
 }

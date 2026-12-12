@@ -5,6 +5,7 @@ import com.familyhub.demo.exception.BadRequestException;
 import com.familyhub.demo.exception.ConflictException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
 import com.familyhub.demo.mapper.ListMapper;
+import com.familyhub.demo.mealie.MealieService;
 import com.familyhub.demo.model.*;
 import com.familyhub.demo.repository.GroceryAisleMemoryRepository;
 import com.familyhub.demo.repository.ListCategoryCatalogScopeRepository;
@@ -12,6 +13,7 @@ import com.familyhub.demo.repository.ListCategoryRepository;
 import com.familyhub.demo.repository.ListPreferencesRepository;
 import com.familyhub.demo.repository.SharedListRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,8 +30,23 @@ public class ListService {
     private final ListPreferencesRepository listPreferencesRepository;
     private final ListCategoryCatalogScopeRepository scopeRepository;
     private final GroceryAisleMemoryRepository groceryAisleMemoryRepository;
+    @Autowired(required = false)
+    private MealieService mealieService;
+
+    private boolean mealieEnabled() {
+        return mealieService != null && mealieService.isEnabled();
+    }
 
     public List<ListSummaryResponse> getLists(Family family) {
+        if (mealieEnabled()) {
+            List<ListSummaryResponse> combined = new java.util.ArrayList<>(mealieService.getGroceryLists());
+            sharedListRepository.findByFamilyWithItems(family)
+                    .stream()
+                    .filter(list -> list.getKind() != ListKind.GROCERY)
+                    .map(ListMapper::toSummaryDto)
+                    .forEach(combined::add);
+            return combined;
+        }
         return sharedListRepository.findByFamilyWithItems(family)
                 .stream()
                 .map(ListMapper::toSummaryDto)
@@ -64,6 +81,12 @@ public class ListService {
     }
 
     public ListDetailResponse getList(UUID id, Family family) {
+        if (mealieEnabled()) {
+            var mealieList = mealieService.findGroceryList(id);
+            if (mealieList.isPresent()) {
+                return mealieList.get();
+            }
+        }
         return mapDetail(getListOrThrow(id, family));
     }
 
@@ -98,6 +121,9 @@ public class ListService {
 
     @Transactional
     public ListItemResponse createItem(UUID listId, CreateListItemRequest request, Family family) {
+        if (mealieEnabled() && mealieService.findGroceryList(listId).isPresent()) {
+            return mealieService.addGroceryItem(listId, request.text());
+        }
         // When a category is requested, route-and-lock the scope BEFORE loading the aggregate:
         // read the immutable kind projection first, then lock, then load. This keeps Hibernate
         // autoflush from grabbing item/list locks ahead of the scope lock.
@@ -133,6 +159,11 @@ public class ListService {
         if (request.items().size() > BulkCreateListItemsRequest.MAX_BULK_ITEMS) {
             throw new BadRequestException(
                     "A bulk append may contain at most " + BulkCreateListItemsRequest.MAX_BULK_ITEMS + " items");
+        }
+        if (mealieEnabled() && mealieService.findGroceryList(listId).isPresent()) {
+            return mealieService.addGroceryItemsBulk(
+                    listId,
+                    request.items().stream().map(CreateListItemRequest::text).toList());
         }
 
         // Same scope-lock ordering as createItem: if any item assigns a category, read the immutable
@@ -182,6 +213,9 @@ public class ListService {
 
     @Transactional
     public ListItemResponse updateItem(UUID listId, UUID itemId, UpdateListItemRequest request, Family family) {
+        if (mealieEnabled() && mealieService.findGroceryList(listId).isPresent()) {
+            return mealieService.updateGroceryItem(listId, itemId, request.text(), Boolean.TRUE.equals(request.completed()));
+        }
         // When a category is requested, route-and-lock the scope BEFORE loading the aggregate
         // (immutable-kind projection first, then lock, then load), matching createItem's ordering.
         if (request.categoryId() != null) {
@@ -220,6 +254,12 @@ public class ListService {
      */
     @Transactional
     public ListDetailResponse organize(UUID listId, Family family) {
+        if (mealieEnabled()) {
+            var mealieList = mealieService.findGroceryList(listId);
+            if (mealieList.isPresent()) {
+                return mealieList.get();
+            }
+        }
         ListKind kind = sharedListRepository.findKindByFamilyAndId(family, listId)
                 .orElseThrow(() -> new ResourceNotFoundException("List", listId));
         if (kind != ListKind.GROCERY) {
@@ -317,6 +357,10 @@ public class ListService {
 
     @Transactional
     public void deleteItem(UUID listId, UUID itemId, Family family) {
+        if (mealieEnabled() && mealieService.findGroceryList(listId).isPresent()) {
+            mealieService.deleteGroceryItem(itemId);
+            return;
+        }
         SharedList list = getListOrThrow(listId, family);
         boolean removed = list.getItems().removeIf(item -> item.getId().equals(itemId));
         if (!removed) {
@@ -328,6 +372,9 @@ public class ListService {
 
     @Transactional
     public ClearCompletedResponse clearCompleted(UUID listId, Family family) {
+        if (mealieEnabled() && mealieService.findGroceryList(listId).isPresent()) {
+            return mealieService.clearCompletedGroceryItems(listId);
+        }
         SharedList list = getListOrThrow(listId, family);
         int before = list.getItems().size();
         list.getItems().removeIf(SharedListItem::isCompleted);

@@ -94,7 +94,8 @@ class OpenMeteoWeatherProviderTest {
                 .andExpect(queryParam("temperature_unit", "fahrenheit"))
                 .andExpect(queryParam("wind_speed_unit", "mph"))
                 .andExpect(queryParam("precipitation_unit", "inch"))
-                .andExpect(queryParam("forecast_days", "7"))
+                // Two weeks ahead on the Weather screen (user, 2026-12-11: at least 10, ideally 14).
+                .andExpect(queryParam("forecast_days", "14"))
                 .andExpect(queryParam("forecast_hours", "24"))
                 .andRespond(withSuccess("""
                         {"timezone":"America/Chicago",

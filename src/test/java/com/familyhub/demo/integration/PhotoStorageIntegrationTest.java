@@ -89,7 +89,21 @@ class PhotoStorageIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(photo));
 
+        // Deleting a photo requires a parent's PIN/pass once parent PINs are configured.
         mockMvc.perform(delete("/api/photos/{id}", id).header("Authorization", "Bearer " + f.token()))
+                .andExpect(status().isForbidden());
+        assertThat(file).exists();
+
+        String pass = JsonPath.read(mockMvc.perform(post("/api/family/unlock")
+                        .header("Authorization", "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"approverMemberId\": \"%s\", \"pin\": \"%s\"}".formatted(f.parentId(), PIN)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.data.pass");
+
+        mockMvc.perform(delete("/api/photos/{id}", id)
+                        .header("Authorization", "Bearer " + f.token())
+                        .header("X-Parent-Pass", pass))
                 .andExpect(status().isNoContent());
         assertThat(file).doesNotExist();
     }

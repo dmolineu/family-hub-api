@@ -54,6 +54,8 @@ class ChoreApprovalIntegrationTest {
     @Autowired
     private FamilyMemberRepository familyMemberRepository;
 
+    private final java.util.Map<String, String> pins = new java.util.HashMap<>();
+
     private record Family(String token, String momId, String dadId, String mayaId) {}
 
     private Family register() throws Exception {
@@ -93,16 +95,34 @@ class ChoreApprovalIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"password\": \"" + PASSWORD + "\", \"pin\": \"" + pin + "\"}"))
                 .andExpect(status().isNoContent());
+        pins.put(memberId, pin);
+    }
+
+    private String parentPass(Family f, String parentId, String pin) throws Exception {
+        String body = mockMvc.perform(post("/api/family/unlock")
+                        .header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(unlock(parentId, pin)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.pass");
     }
 
     private String createChore(Family f, String title, String memberId, int points) throws Exception {
-        String body = mockMvc.perform(post("/api/chores/templates")
-                        .header("Authorization", auth(f))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"title": "%s", "assignedToMemberIds": ["%s"], "cadence": "DAILY",
-                                 "activeFrom": "2026-01-01", "points": %d}
-                                """.formatted(title, memberId, points)))
+        var req = post("/api/chores/templates")
+                .header("Authorization", auth(f))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"title": "%s", "assignedToMemberIds": ["%s"], "cadence": "DAILY",
+                         "activeFrom": "2026-01-01", "points": %d}
+                        """.formatted(title, memberId, points));
+        // Attach a parent pass if a parent already has a PIN set in this test.
+        if (pins.containsKey(f.momId())) {
+            req = req.header("X-Parent-Pass", parentPass(f, f.momId(), pins.get(f.momId())));
+        } else if (pins.containsKey(f.dadId())) {
+            req = req.header("X-Parent-Pass", parentPass(f, f.dadId(), pins.get(f.dadId())));
+        }
+        String body = mockMvc.perform(req)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data[0].points").value(points))
                 .andReturn().getResponse().getContentAsString();
@@ -245,8 +265,15 @@ class ChoreApprovalIntegrationTest {
                 .andExpect(jsonPath("$.activity", hasSize(3)))
                 .andReturn().getResponse().getContentAsString();
         assertThat(backup).doesNotContain("pinHash").doesNotContain("$2a$");
+        // Restoring a backup while a parent PIN is configured requires a parent pass.
         mockMvc.perform(post("/api/backup/restore")
                         .header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(backup))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/backup/restore")
+                        .header("Authorization", auth(f))
+                        .header("X-Parent-Pass", parentPass(f, f.momId(), "2468"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(backup))
                 .andExpect(status().isOk());

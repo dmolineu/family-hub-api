@@ -253,7 +253,9 @@ class RewardIntegrationTest {
                 .andExpect(jsonPath("$.rewards[0].points").value(20))
                 .andReturn().getResponse().getContentAsString();
 
+        String pass = parentPass(f);
         mockMvc.perform(post("/api/backup/restore").header("Authorization", auth(f))
+                        .header("X-Parent-Pass", pass)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(backup))
                 .andExpect(status().isOk())
@@ -264,6 +266,7 @@ class RewardIntegrationTest {
 
         String legacy = JsonPath.parse(backup).delete("$.rewards").jsonString();
         mockMvc.perform(post("/api/backup/restore").header("Authorization", auth(f))
+                        .header("X-Parent-Pass", pass)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(legacy))
                 .andExpect(status().isOk())
@@ -349,7 +352,9 @@ class RewardIntegrationTest {
                 .andExpect(jsonPath("$.rewards[0].members[0]").value(f.mayaId()))
                 .andReturn().getResponse().getContentAsString();
 
+        String pass = parentPass(f);
         mockMvc.perform(post("/api/backup/restore").header("Authorization", auth(f))
+                        .header("X-Parent-Pass", pass)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(backup))
                 .andExpect(status().isOk());
@@ -360,6 +365,7 @@ class RewardIntegrationTest {
         // A file whose reward points at a member it doesn't hold changes nothing.
         String broken = JsonPath.parse(backup).set("$.rewards[0].members[0]", "nobody").jsonString();
         mockMvc.perform(post("/api/backup/restore").header("Authorization", auth(f))
+                        .header("X-Parent-Pass", pass)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(broken))
                 .andExpect(status().isBadRequest());
@@ -403,9 +409,19 @@ class RewardIntegrationTest {
         return f;
     }
 
+    private String parentPass(Family f) throws Exception {
+        String body = mockMvc.perform(post("/api/family/unlock").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(unlock(f.momId(), MOM_PIN)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.pass");
+    }
+
     /** Maya ticks a chore worth the points and Mom approves it; returns the chore's id. */
     private String earn(Family f, int points) throws Exception {
         String chore = mockMvc.perform(post("/api/chores/templates").header("Authorization", auth(f))
+                        .header("X-Parent-Pass", parentPass(f))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"title": "Tidy room", "assignedToMemberIds": ["%s"], "cadence": "DAILY",

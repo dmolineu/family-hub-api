@@ -85,9 +85,12 @@ class GamesIntegrationTest {
                 .andExpect(jsonPath("$.data[0].choreTitle").value("Games, 30 min"))
                 .andExpect(jsonPath("$.data[0].points").value(-15));
 
-        // One session at a time; ending early refunds nothing.
+        // One session at a time; ending early refunds nothing (requires player or parent pass).
         start(f, f.mayaId(), 2, null).andExpect(status().isConflict());
         mockMvc.perform(post("/api/games/sessions/{id}/end", sessionId).header("Authorization", auth(f)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/games/sessions/{id}/end", sessionId).header("Authorization", auth(f))
+                        .param("memberId", f.mayaId()))
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
                 .andExpect(jsonPath("$.data", hasSize(0)));
@@ -278,7 +281,9 @@ class GamesIntegrationTest {
     void choresFirstWaitsForTodaysChoresAndAPinToStartNeedsAParent() throws Exception {
         Family f = familyWithAKid();
         give(f, f.mayaId(), 100);
+        String pass = parentPass(f);
         String chore = JsonPath.read(mockMvc.perform(post("/api/chores/templates").header("Authorization", auth(f))
+                        .header("X-Parent-Pass", pass)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"title": "Tidy room", "assignedToMemberIds": ["%s"], "cadence": "DAILY",
@@ -314,7 +319,9 @@ class GamesIntegrationTest {
     void aParentsPinLetsAKidPlayAnywayPastChoresTheDailyCapAndTheHours() throws Exception {
         Family f = familyWithAKid();
         give(f, f.mayaId(), 100);
+        String pass = parentPass(f);
         mockMvc.perform(post("/api/chores/templates").header("Authorization", auth(f))
+                        .header("X-Parent-Pass", pass)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"title": "Tidy room", "assignedToMemberIds": ["%s"], "cadence": "DAILY",
@@ -435,8 +442,18 @@ class GamesIntegrationTest {
                         .formatted(memberId, minutes, approverId, pin == null ? "null" : "\"" + pin + "\"")));
     }
 
+    private String parentPass(Family f) throws Exception {
+        String body = mockMvc.perform(post("/api/family/unlock").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(unlock(f.momId(), MOM_PIN)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.pass");
+    }
+
     private void endSession(Family f, String id) throws Exception {
-        mockMvc.perform(post("/api/games/sessions/{id}/end", id).header("Authorization", auth(f)))
+        mockMvc.perform(post("/api/games/sessions/{id}/end", id).header("Authorization", auth(f))
+                        .header("X-Parent-Pass", parentPass(f)))
                 .andExpect(status().isNoContent());
     }
 

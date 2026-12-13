@@ -12,11 +12,13 @@ import com.familyhub.demo.dto.FolderPhotoPageResponse;
 import com.familyhub.demo.dto.PhotoSourceRequest;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.model.FamilyPhoto;
+import com.familyhub.demo.service.ParentPinService;
 import com.familyhub.demo.service.PhotoFolderBrowser;
 import com.familyhub.demo.service.PhotoService;
 import com.familyhub.demo.service.PhotoStorageService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -51,6 +54,8 @@ public class PhotoController {
     private final PhotoStorageService photoStorageService;
     private final FolderPhotoService folderPhotoService;
     private final PhotoFolderBrowser photoFolderBrowser;
+    @Autowired(required = false)
+    private ParentPinService parentPinService;
 
     /** The family's photos, newest first. */
     @GetMapping
@@ -171,9 +176,16 @@ public class PhotoController {
                 .body(new ApiResponse<>(photoStorageService.move(family, request), "Moving the photos"));
     }
 
-    /** Removes a photo. */
+    /** Removes a photo (requires parent PIN/pass once parent PINs are configured). */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@AuthenticationPrincipal Family family, @PathVariable UUID id) {
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal Family family,
+            @PathVariable UUID id,
+            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
+    ) {
+        if (parentPinService != null) {
+            parentPinService.requireParentPassIfConfigured(family, parentPass);
+        }
         photoService.delete(family, id);
         return ResponseEntity.noContent().build();
     }

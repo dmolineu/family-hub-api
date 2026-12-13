@@ -24,10 +24,12 @@ import com.familyhub.demo.dto.UpdateCurrentPeriodCompletionRequest;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.service.ChoreApprovalService;
 import com.familyhub.demo.service.ChoreService;
+import com.familyhub.demo.service.ParentPinService;
 import com.familyhub.demo.service.PointRequestService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,6 +40,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -50,6 +53,8 @@ public class ChoreController {
     private final ChoreService choreService;
     private final ChoreApprovalService choreApprovalService;
     private final PointRequestService pointRequestService;
+    @Autowired(required = false)
+    private ParentPinService parentPinService;
 
     @GetMapping("/board")
     public ResponseEntity<ApiResponse<ChoreBoardResponse>> getBoard(@AuthenticationPrincipal Family family) {
@@ -59,8 +64,12 @@ public class ChoreController {
     @PostMapping("/templates")
     public ResponseEntity<ApiResponse<List<ChoreTemplateResponse>>> createTemplates(
             @Valid @RequestBody CreateChoreTemplateRequest request,
-            @AuthenticationPrincipal Family family
+            @AuthenticationPrincipal Family family,
+            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
     ) {
+        if (parentPinService != null) {
+            parentPinService.requireParentPassIfConfigured(family, parentPass);
+        }
         // One request can create a chore for several members (or one unassigned chore),
         // so there is no single Location to point at.
         List<ChoreTemplateResponse> response = choreService.createTemplates(request, family);
@@ -73,8 +82,12 @@ public class ChoreController {
     public ResponseEntity<ApiResponse<ChoreTemplateResponse>> updateTemplate(
             @PathVariable UUID id,
             @Valid @RequestBody UpdateChoreTemplateRequest request,
-            @AuthenticationPrincipal Family family
+            @AuthenticationPrincipal Family family,
+            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
     ) {
+        if (parentPinService != null) {
+            parentPinService.requireParentPassIfConfigured(family, parentPass);
+        }
         return ResponseEntity.ok(new ApiResponse<>(
                 choreService.updateTemplate(id, request, family),
                 "Chore template updated successfully"

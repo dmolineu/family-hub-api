@@ -197,8 +197,19 @@ public class GameService {
      */
     @Transactional
     public void end(Family family, UUID sessionId) {
+        end(family, sessionId, null, null);
+    }
+
+    @Transactional
+    public void end(Family family, UUID sessionId, UUID requesterMemberId, String parentPass) {
         GameSession session = sessionRepository.findByIdAndFamily(sessionId, family)
                 .orElseThrow(() -> new ResourceNotFoundException("Game session", sessionId));
+        boolean isOwnSession = requesterMemberId != null
+                && session.getMember() != null
+                && requesterMemberId.equals(session.getMember().getId());
+        if (!isOwnSession) {
+            parentPinService.requireParentPassIfConfigured(family, parentPass);
+        }
         Instant now = Instant.now(clock);
         if (session.isActive(now)) {
             session.setEndedAt(now);

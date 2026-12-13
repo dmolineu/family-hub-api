@@ -115,7 +115,8 @@ class GameScoresIntegrationTest {
         // Stopped early: the two minutes run from the stop, not from the time bought.
         String stopped = session(f, f.mayaId(), 10);
         clock.advance(Duration.ofMinutes(1));
-        mockMvc.perform(post("/api/games/sessions/{id}/end", stopped).header("Authorization", auth(f)))
+        mockMvc.perform(post("/api/games/sessions/{id}/end", stopped).header("Authorization", auth(f))
+                        .param("memberId", f.mayaId()))
                 .andExpect(status().isNoContent());
         clock.advance(Duration.ofSeconds(119));
         score(f, stopped, "bubble-pop", 60).andExpect(status().isOk());
@@ -135,7 +136,8 @@ class GameScoresIntegrationTest {
 
         clock.advance(Duration.ofHours(10));
         score(f, open, "fruit-chop", 30).andExpect(status().isOk());
-        mockMvc.perform(post("/api/games/sessions/{id}/end", open).header("Authorization", auth(f)))
+        mockMvc.perform(post("/api/games/sessions/{id}/end", open).header("Authorization", auth(f))
+                        .param("memberId", f.momId()))
                 .andExpect(status().isNoContent());
         clock.advance(Duration.ofSeconds(119));
         score(f, open, "fruit-chop", 40).andExpect(status().isOk());

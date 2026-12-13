@@ -57,7 +57,14 @@ class WeatherPlacesIntegrationTest {
         String auth = "Bearer " + f[0];
         String momId = f[1];
 
+        String pass = JsonPath.read(mockMvc.perform(post("/api/family/unlock").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"approverMemberId\": \"%s\", \"pin\": \"%s\"}".formatted(momId, MOM_PIN)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.data.pass");
+
         mockMvc.perform(put("/api/family").header("Authorization", auth)
+                        .header("X-Parent-Pass", pass)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"weatherLocation\": \"San Diego\"}"))
                 .andExpect(status().isOk());

@@ -53,9 +53,26 @@ public record BackupDocument(
         /** Teams the family follows; absent in backups taken before teams existed. Games re-sync. */
         @Valid List<FollowedTeamBackup> followedTeams,
         /** Relatives and friends kept for their birthdays; absent in backups taken before them. */
-        @Valid List<BirthdayContactBackup> birthdayContacts
+        @Valid List<BirthdayContactBackup> birthdayContacts,
+        /** Family game prices and limits; absent in older backups. */
+        @Valid GameSettingsBackup gameSettings,
+        /** Best game scores per member; absent in older backups. */
+        @Valid List<GameScoreBackup> gameScores,
+        /** Saved places on the Weather screen; absent in older backups. */
+        @Valid List<WeatherPlaceBackup> weatherPlaces
 ) {
     public static final int CURRENT_VERSION = 1;
+
+    /** The shape before game settings, game scores and saved weather places were backed up. */
+    public BackupDocument(Integer version, Instant exportedAt, FamilyBackup family, List<MemberBackup> members,
+                          List<ChoreBackup> chores, ListsBackup lists, List<RecipeBackup> recipes,
+                          List<MealSlotBackup> meals, List<EventBackup> events, List<ThemePackBackup> themePacks,
+                          List<ActivityBackup> activity, List<AvatarPackBackup> avatarPacks,
+                          List<RewardBackup> rewards, List<FollowedTeamBackup> followedTeams,
+                          List<BirthdayContactBackup> birthdayContacts) {
+        this(version, exportedAt, family, members, chores, lists, recipes, meals, events, themePacks, activity,
+                avatarPacks, rewards, followedTeams, birthdayContacts, null, null, null);
+    }
 
     /** The shape before the chore log existed. */
     public BackupDocument(Integer version, Instant exportedAt, FamilyBackup family, List<MemberBackup> members,
@@ -106,6 +123,36 @@ public record BackupDocument(
             @NotBlank String name,
             @NotNull MemberBirthday birthday,
             String avatarUrl
+    ) {}
+
+    /** Game prices and kid limits. */
+    public record GameSettingsBackup(
+            boolean enabled,
+            int pointsPerBlock,
+            int blockMinutes,
+            boolean allowedHoursEnabled,
+            LocalTime allowedFrom,
+            LocalTime allowedUntil,
+            boolean dailyCapEnabled,
+            Integer dailyCapMinutes,
+            boolean choresFirst,
+            boolean pinToStart,
+            int maxPointsPerSession
+    ) {}
+
+    /** One member's best score in one game. */
+    public record GameScoreBackup(
+            @NotBlank String member,
+            @NotBlank String game,
+            int score,
+            @NotNull Instant achievedAt
+    ) {}
+
+    /** One tracked place on the Weather screen. */
+    public record WeatherPlaceBackup(
+            @NotBlank String name,
+            double latitude,
+            double longitude
     ) {}
 
     /** A team the family follows; {@code fans} are member refs in this file. */

@@ -11,6 +11,7 @@ import com.familyhub.demo.dto.GameSettingsResponse;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.service.GameScoreService;
 import com.familyhub.demo.service.GameService;
+import com.familyhub.demo.service.ParentPinService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -21,7 +22,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -66,10 +69,15 @@ public class GameController {
         return ResponseEntity.ok(new ApiResponse<>(gameService.active(family), ""));
     }
 
-    /** Ends a session early; nothing is refunded. */
+    /** Ends a session early; nothing is refunded. Requires the active player or a parent pass once PINs are set. */
     @PostMapping("/sessions/{id}/end")
-    public ResponseEntity<Void> end(@PathVariable UUID id, @AuthenticationPrincipal Family family) {
-        gameService.end(family, id);
+    public ResponseEntity<Void> end(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Family family,
+            @RequestParam(required = false) UUID memberId,
+            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
+    ) {
+        gameService.end(family, id, memberId, parentPass);
         return ResponseEntity.noContent().build();
     }
 

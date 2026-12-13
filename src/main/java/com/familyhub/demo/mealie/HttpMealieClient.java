@@ -48,6 +48,9 @@ public class HttpMealieClient implements MealieClient {
 
     private static ClientHttpRequestFactory requestFactory(MealieProperties properties) {
         HttpClient httpClient = HttpClient.newBuilder()
+                // Mealie runs Uvicorn over plain HTTP; Java's default HTTP/2 h2c upgrade
+                // causes Uvicorn to reject POST/PUT/PATCH with 400 "Invalid HTTP request received."
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(properties.getConnectTimeout())
                 .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);

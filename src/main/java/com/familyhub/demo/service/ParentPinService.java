@@ -49,6 +49,8 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class ParentPinService {
+    /** HTTP header carrying a 5-minute parent pass issued by {@link #unlock}. */
+    public static final String PARENT_PASS_HEADER = "X-Parent-Pass";
     static final int MAX_ATTEMPTS = 5;
     static final Duration LOCK_DURATION = Duration.ofMinutes(15);
 
@@ -195,6 +197,45 @@ public class ParentPinService {
             throw new AccessDeniedException(parent.getName() + "'s unlock has ended. Enter a PIN again.");
         }
         return parent;
+    }
+
+    /**
+     * Requires a valid 5-minute parent pass ({@value #PARENT_PASS_HEADER}) whenever this
+     * family has at least one parent with a PIN set. Families with no parent PIN yet
+     * (new families during setup) pass through, matching the UI's {@code ParentLock} rule.
+     */
+    public void requireParentPassIfConfigured(Family family, String passToken) {
+        if (!hasAnyParentPin(family)) {
+            return;
+        }
+        if (passToken == null || parentPassStore.find(family.getId(), passToken).isEmpty()) {
+            throw new AccessDeniedException("A parent's PIN is required for this.");
+        }
+    }
+
+    /**
+     * Kids may update their own picture or colour without a PIN, while editing any parent's
+     * profile or changing any member's email (which authorises Family Inbox senders) requires
+     * a parent pass whenever parent PINs are configured.
+     */
+    public void requireParentPassForMemberUpdateIfConfigured(Family family, UUID targetMemberId,
+                                                             String newEmail, String passToken) {
+        if (!hasAnyParentPin(family)) {
+            return;
+        }
+        FamilyMember target = requireMember(family, targetMemberId);
+        String currentEmail = target.getEmail() == null ? "" : target.getEmail().trim();
+        String incomingEmail = newEmail == null ? "" : newEmail.trim();
+        boolean emailChanged = !currentEmail.equalsIgnoreCase(incomingEmail);
+        if (target.getRole() == MemberRole.PARENT || emailChanged) {
+            requireParentPassIfConfigured(family, passToken);
+        }
+    }
+
+    /** True when at least one parent in the family has configured a PIN. */
+    public boolean hasAnyParentPin(Family family) {
+        return familyMemberRepository.findByFamily(family).stream()
+                .anyMatch(m -> m.getRole() == MemberRole.PARENT && m.hasPin());
     }
 
     /**

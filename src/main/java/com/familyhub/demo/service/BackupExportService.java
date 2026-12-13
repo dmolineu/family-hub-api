@@ -7,6 +7,8 @@ import com.familyhub.demo.dto.BackupDocument.ChoreBackup;
 import com.familyhub.demo.dto.BackupDocument.CompletionBackup;
 import com.familyhub.demo.dto.BackupDocument.EventBackup;
 import com.familyhub.demo.dto.BackupDocument.FamilyBackup;
+import com.familyhub.demo.dto.BackupDocument.GameScoreBackup;
+import com.familyhub.demo.dto.BackupDocument.GameSettingsBackup;
 import com.familyhub.demo.dto.BackupDocument.ItemBackup;
 import com.familyhub.demo.dto.BackupDocument.ListBackup;
 import com.familyhub.demo.dto.BackupDocument.ListsBackup;
@@ -14,6 +16,7 @@ import com.familyhub.demo.dto.BackupDocument.MealEntryBackup;
 import com.familyhub.demo.dto.BackupDocument.MealSlotBackup;
 import com.familyhub.demo.dto.BackupDocument.MemberBackup;
 import com.familyhub.demo.dto.BackupDocument.RecipeBackup;
+import com.familyhub.demo.dto.BackupDocument.WeatherPlaceBackup;
 import com.familyhub.demo.exception.ResourceNotFoundException;
 import com.familyhub.demo.model.ChorePeriodCompletion;
 import com.familyhub.demo.model.ChoreTemplate;
@@ -33,11 +36,14 @@ import com.familyhub.demo.repository.ChorePeriodCompletionRepository;
 import com.familyhub.demo.repository.ChoreTemplateRepository;
 import com.familyhub.demo.repository.FamilyMemberRepository;
 import com.familyhub.demo.repository.FamilyRepository;
+import com.familyhub.demo.repository.GameBestScoreRepository;
+import com.familyhub.demo.repository.GameSettingsRepository;
 import com.familyhub.demo.repository.ListCategoryRepository;
 import com.familyhub.demo.repository.ListPreferencesRepository;
 import com.familyhub.demo.repository.MealSlotRepository;
 import com.familyhub.demo.repository.RecipeRepository;
 import com.familyhub.demo.repository.SharedListRepository;
+import com.familyhub.demo.repository.WeatherPlaceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,6 +75,9 @@ public class BackupExportService {
     private final RewardService rewardService;
     private final SportsTeamService sportsTeamService;
     private final BirthdayContactService birthdayContactService;
+    private final GameSettingsRepository gameSettingsRepository;
+    private final GameBestScoreRepository gameBestScoreRepository;
+    private final WeatherPlaceRepository weatherPlaceRepository;
     private final Clock clock;
 
     public BackupDocument export(Family principal) {
@@ -99,7 +108,10 @@ public class BackupExportService {
                 avatarPackService.exportAll(family),
                 rewardService.exportAll(family),
                 sportsTeamService.exportAll(family, memberRefs(family)),
-                birthdayContactService.exportAll(family)
+                birthdayContactService.exportAll(family),
+                gameSettings(family),
+                gameScores(family),
+                weatherPlaces(family)
         );
     }
 
@@ -227,6 +239,41 @@ public class BackupExportService {
                                 ))
                                 .toList()
                 ))
+                .toList();
+    }
+
+    private GameSettingsBackup gameSettings(Family family) {
+        return gameSettingsRepository.findById(family.getId())
+                .map(s -> new GameSettingsBackup(
+                        s.isEnabled(),
+                        s.getPointsPerBlock(),
+                        s.getBlockMinutes(),
+                        s.isAllowedHoursEnabled(),
+                        s.getAllowedFrom(),
+                        s.getAllowedUntil(),
+                        s.isDailyCapEnabled(),
+                        s.getDailyCapMinutes(),
+                        s.isChoresFirst(),
+                        s.isPinToStart(),
+                        s.getMaxPointsPerSession()
+                ))
+                .orElse(null);
+    }
+
+    private List<GameScoreBackup> gameScores(Family family) {
+        return gameBestScoreRepository.findByFamilyOrderByGameAscScoreDescAchievedAtAsc(family).stream()
+                .map(s -> new GameScoreBackup(
+                        ref(s.getMember().getId()),
+                        s.getGame(),
+                        s.getScore(),
+                        s.getAchievedAt()
+                ))
+                .toList();
+    }
+
+    private List<WeatherPlaceBackup> weatherPlaces(Family family) {
+        return weatherPlaceRepository.findByFamilyIdOrderByCreatedAtAsc(family.getId()).stream()
+                .map(p -> new WeatherPlaceBackup(p.getName(), p.getLatitude(), p.getLongitude()))
                 .toList();
     }
 

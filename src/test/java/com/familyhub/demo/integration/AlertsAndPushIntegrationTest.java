@@ -2,6 +2,7 @@ package com.familyhub.demo.integration;
 
 import com.familyhub.demo.config.TestcontainersConfig;
 import com.familyhub.demo.service.FamilyEventBus;
+import com.familyhub.demo.service.NtfySender;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,7 +11,12 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +39,9 @@ class AlertsAndPushIntegrationTest {
 
     @Autowired
     private FamilyEventBus eventBus;
+
+    @MockitoBean
+    private NtfySender ntfySender;
 
     private record FamilyCtx(String token, String momId, String mayaId) {}
 
@@ -110,17 +119,29 @@ class AlertsAndPushIntegrationTest {
         FamilyCtx f = registerFamily();
         String auth = "Bearer " + f.token();
 
-        // Update Mom's notification channels
+        // Update Mom's notification channels (including per-member ntfy topic)
         mockMvc.perform(put("/api/family/members/{id}/notifications", f.momId())
                         .header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"email": "mom@example.com", "emailAlertsEnabled": true, "pushAlertsEnabled": true}
+                                {"email": "mom@example.com", "emailAlertsEnabled": true, "pushAlertsEnabled": true,
+                                 "ntfyTopicUrl": "https://ntfy.sh/test-familyhub-topic", "ntfyAlertsEnabled": true}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value("mom@example.com"))
                 .andExpect(jsonPath("$.data.emailAlertsEnabled").value(true))
-                .andExpect(jsonPath("$.data.pushAlertsEnabled").value(true));
+                .andExpect(jsonPath("$.data.pushAlertsEnabled").value(true))
+                .andExpect(jsonPath("$.data.ntfyTopicUrl").value("https://ntfy.sh/test-familyhub-topic"))
+                .andExpect(jsonPath("$.data.ntfyAlertsEnabled").value(true));
+
+        // Rejects non-HTTPS ntfy topic URLs
+        mockMvc.perform(put("/api/family/members/{id}/notifications", f.momId())
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"ntfyTopicUrl": "http://ntfy.sh/insecure"}
+                                """))
+                .andExpect(status().isBadRequest());
 
         // Register a Web Push subscription for Mom
         String endpoint = "https://push.example.com/sub/" + UUID.randomUUID();
@@ -140,13 +161,16 @@ class AlertsAndPushIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.subscriptionCount").value(1));
 
-        // Test alert endpoint succeeds gracefully even without VAPID/SMTP configured in test profile
+        // Test alert endpoint dispatches to Mom's configured ntfy topic
+        when(ntfySender.send(anyString(), anyString(), anyString(), any(), anyString(), any()))
+                .thenReturn(true);
         mockMvc.perform(post("/api/push/test")
                         .header("Authorization", auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"memberId\": \"" + f.momId() + "\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.pushSent").value(0));
+                .andExpect(jsonPath("$.data.pushSent").value(0))
+                .andExpect(jsonPath("$.data.ntfySent").value(1));
 
         // Unsubscribe removes it
         mockMvc.perform(delete("/api/push/subscriptions")

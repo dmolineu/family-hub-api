@@ -161,11 +161,12 @@ public class FamilyMemberService {
         return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
     }
 
-    /** Updates this member's alert delivery channels (email address, email alerts toggle, push toggle). */
+    /** Updates this member's alert delivery channels (email, push, and ntfy). */
     @Transactional
     public FamilyMemberResponse updateNotifications(Family family, UUID familyMemberId,
                                                     String email, Boolean emailAlertsEnabled,
-                                                    Boolean pushAlertsEnabled) {
+                                                    Boolean pushAlertsEnabled,
+                                                    String ntfyTopicUrl, Boolean ntfyAlertsEnabled) {
         FamilyMember member = findById(familyMemberId);
         if (!isMemberOfFamily(family, member)) {
             throw new AccessDeniedException("Unauthorized");
@@ -179,6 +180,16 @@ public class FamilyMemberService {
         }
         if (pushAlertsEnabled != null) {
             member.setPushAlertsEnabled(pushAlertsEnabled);
+        }
+        if (ntfyTopicUrl != null) {
+            String trimmed = ntfyTopicUrl.trim();
+            if (!trimmed.isEmpty() && !trimmed.startsWith("https://")) {
+                throw new BadRequestException("An ntfy topic URL must start with https://");
+            }
+            member.setNtfyTopicUrl(trimmed.isEmpty() ? null : trimmed);
+        }
+        if (ntfyAlertsEnabled != null) {
+            member.setNtfyAlertsEnabled(ntfyAlertsEnabled);
         }
         return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
     }

@@ -1,6 +1,7 @@
 package com.familyhub.demo.controller;
 
 import com.familyhub.demo.config.InboxProperties;
+import com.familyhub.demo.config.NtfyProperties;
 import com.familyhub.demo.config.PushProperties;
 import com.familyhub.demo.dto.ApiResponse;
 import com.familyhub.demo.exception.ResourceNotFoundException;
@@ -31,6 +32,7 @@ import java.util.UUID;
 public class PushSubscriptionController {
     private final PushProperties pushProperties;
     private final InboxProperties inboxProperties;
+    private final NtfyProperties ntfyProperties;
     private final PushSubscriptionRepository pushSubscriptionRepository;
     private final FamilyMemberRepository familyMemberRepository;
     private final AlertDispatchService alertDispatchService;
@@ -39,6 +41,7 @@ public class PushSubscriptionController {
     public record PushConfigResponse(
             boolean pushEnabled,
             boolean emailEnabled,
+            boolean ntfyDefaultConfigured,
             String vapidPublicKey,
             int subscriptionCount
     ) {}
@@ -64,6 +67,7 @@ public class PushSubscriptionController {
                 new PushConfigResponse(
                         pushProperties.isConfigured(),
                         inboxProperties.configured(),
+                        ntfyProperties.isDefaultConfigured(),
                         pushProperties.isConfigured() ? pushProperties.getVapidPublicKey().trim() : "",
                         count
                 ),

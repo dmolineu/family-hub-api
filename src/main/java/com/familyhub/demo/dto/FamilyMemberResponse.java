@@ -26,14 +26,27 @@ public record FamilyMemberResponse(
         /** Whether this member receives alert emails via SMTP. */
         boolean emailAlertsEnabled,
         /** Whether this member receives outbound Web Push notifications. */
-        boolean pushAlertsEnabled
+        boolean pushAlertsEnabled,
+        /** Optional personal ntfy topic URL (https://...). */
+        String ntfyTopicUrl,
+        /** Whether this member receives ntfy push alerts. */
+        boolean ntfyAlertsEnabled
 ) {
+    /** The shape before ntfy alerts. */
+    public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
+                                MemberBirthday birthday, MemberRole role, boolean hasPin, String theme,
+                                String nightTheme, String hat, boolean hasAuthenticator,
+                                boolean emailAlertsEnabled, boolean pushAlertsEnabled) {
+        this(id, name, color, email, avatarUrl, birthday, role, hasPin, theme, nightTheme, hat,
+                hasAuthenticator, emailAlertsEnabled, pushAlertsEnabled, null, false);
+    }
+
     /** The shape before per-member alert channel toggles. */
     public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
                                 MemberBirthday birthday, MemberRole role, boolean hasPin, String theme,
                                 String nightTheme, String hat, boolean hasAuthenticator) {
         this(id, name, color, email, avatarUrl, birthday, role, hasPin, theme, nightTheme, hat,
-                hasAuthenticator, false, true);
+                hasAuthenticator, false, true, null, false);
     }
     /** The shape before authenticator apps. */
     public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
@@ -88,7 +101,9 @@ public record FamilyMemberResponse(
                 familyMember.getHat(),
                 familyMember.hasAuthenticator(),
                 familyMember.isEmailAlertsEnabled(),
-                familyMember.isPushAlertsEnabled()
+                familyMember.isPushAlertsEnabled(),
+                familyMember.getNtfyTopicUrl(),
+                familyMember.isNtfyAlertsEnabled()
         );
     }
 }

@@ -77,3 +77,10 @@ push:
   vapid-public-key: ${VAPID_PUBLIC_KEY:}
   vapid-private-key: ${VAPID_PRIVATE_KEY:}
   subject: ${VAPID_SUBJECT:mailto:familyhub@example.com}
+
+# Optional ntfy push alerts (per-member topic URLs in Settings, or server default URL below).
+ntfy:
+  url: ${NTFY_URL:}
+  token: ${NTFY_TOKEN:}
+  public-url: ${NTFY_PUBLIC_URL:}
+  privacy-mode: ${NTFY_PRIVACY_MODE:false}

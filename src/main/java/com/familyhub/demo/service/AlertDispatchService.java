@@ -1,6 +1,7 @@
 package com.familyhub.demo.service;
 
 import com.familyhub.demo.config.InboxProperties;
+import com.familyhub.demo.config.NtfyProperties;
 import com.familyhub.demo.config.PushProperties;
 import com.familyhub.demo.inbox.Reply;
 import com.familyhub.demo.inbox.ReplySender;
@@ -18,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -36,12 +39,21 @@ public class AlertDispatchService {
     private final PushSubscriptionRepository pushSubscriptionRepository;
     private final WebPushSender webPushSender;
     private final ReplySender replySender;
+    private final NtfySender ntfySender;
     private final PushProperties pushProperties;
     private final InboxProperties inboxProperties;
+    private final NtfyProperties ntfyProperties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    public record DispatchResult(int pushSent, int emailSent, boolean pushConfigured, boolean emailConfigured) {}
+    public record DispatchResult(
+            int pushSent,
+            int emailSent,
+            int ntfySent,
+            boolean pushConfigured,
+            boolean emailConfigured,
+            boolean ntfyConfigured
+    ) {}
 
     /** Notifies every PARENT member in the family who opted into Push and/or Email. */
     @Transactional
@@ -58,7 +70,8 @@ public class AlertDispatchService {
     public DispatchResult notifyMember(Family family, FamilyMember member, String title, String body,
                                        String actionUrl, String tag) {
         if (member == null) {
-            return new DispatchResult(0, 0, pushProperties.isConfigured(), inboxProperties.configured());
+            return new DispatchResult(0, 0, 0,
+                    pushProperties.isConfigured(), inboxProperties.configured(), ntfyProperties.isDefaultConfigured());
         }
         return dispatchToMembers(family, List.of(member), title, body, actionUrl, tag);
     }
@@ -83,12 +96,15 @@ public class AlertDispatchService {
                                              String body, String actionUrl, String tag) {
         boolean pushConfigured = pushProperties.isConfigured();
         boolean emailConfigured = inboxProperties.configured();
+        boolean ntfyConfigured = ntfyProperties.isDefaultConfigured()
+                || recipients.stream().anyMatch(m -> m.getNtfyTopicUrl() != null && m.getNtfyTopicUrl().startsWith("https://"));
         if (recipients.isEmpty()) {
-            return new DispatchResult(0, 0, pushConfigured, emailConfigured);
+            return new DispatchResult(0, 0, 0, pushConfigured, emailConfigured, ntfyConfigured);
         }
 
         int pushSent = 0;
         int emailSent = 0;
+        int ntfySent = 0;
 
         // 1. Outbound Web Push
         List<UUID> pushMemberIds = recipients.stream()
@@ -136,7 +152,40 @@ public class AlertDispatchService {
             }
         }
 
-        return new DispatchResult(pushSent, emailSent, pushConfigured, emailConfigured);
+        // 3. ntfy phone push (per-member topic URL, falling back to server default NTFY_URL)
+        Set<String> sentNtfyUrls = new HashSet<>();
+        String clickUrl = buildClickUrl(actionUrl);
+        String ntfyTitle = ntfyProperties.isPrivacyMode() ? "FamilyHub" : title;
+        String ntfyBody = ntfyProperties.isPrivacyMode() ? "New alert waiting in FamilyHub" : body;
+        for (FamilyMember member : recipients) {
+            if (!member.isNtfyAlertsEnabled()) {
+                continue;
+            }
+            String topicUrl = (member.getNtfyTopicUrl() != null && !member.getNtfyTopicUrl().isBlank())
+                    ? member.getNtfyTopicUrl().trim()
+                    : (ntfyProperties.isDefaultConfigured() ? ntfyProperties.getUrl().trim() : null);
+            if (topicUrl == null || !sentNtfyUrls.add(topicUrl)) {
+                continue;
+            }
+            String token = (ntfyProperties.isDefaultConfigured() && topicUrl.equals(ntfyProperties.getUrl().trim()))
+                    ? ntfyProperties.getToken()
+                    : null;
+            if (ntfySender.send(topicUrl, ntfyTitle, ntfyBody, clickUrl, "bell", token)) {
+                ntfySent++;
+            }
+        }
+
+        return new DispatchResult(pushSent, emailSent, ntfySent, pushConfigured, emailConfigured, ntfyConfigured);
+    }
+
+    private String buildClickUrl(String actionUrl) {
+        String base = ntfyProperties.getPublicUrl();
+        if (base == null || !base.trim().startsWith("https://")) {
+            return null;
+        }
+        String cleanBase = base.trim().replaceAll("/+$", "");
+        String path = (actionUrl == null || actionUrl.isBlank()) ? "/" : actionUrl.trim();
+        return path.startsWith("/") ? cleanBase + path : cleanBase + "/" + path;
     }
 
     private String buildPushPayload(String title, String body, String actionUrl, String tag) {

@@ -65,6 +65,14 @@ public class FamilyMember {
     @Column(name = "push_alerts_enabled", nullable = false)
     private boolean pushAlertsEnabled = true;
 
+    /** Optional personal ntfy topic URL (https://ntfy.sh/<topic>) for phone push via ntfy app. */
+    @Column(name = "ntfy_topic_url", length = 512)
+    private String ntfyTopicUrl;
+
+    /** Whether this member receives push alerts via ntfy. */
+    @Column(name = "ntfy_alerts_enabled", nullable = false)
+    private boolean ntfyAlertsEnabled = false;
+
     @Column(name = "birth_month")
     private Integer birthMonth;
 

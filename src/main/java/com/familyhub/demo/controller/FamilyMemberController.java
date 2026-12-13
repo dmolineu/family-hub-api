@@ -121,10 +121,12 @@ public class FamilyMemberController {
     public record MemberNotificationsRequest(
             @jakarta.validation.constraints.Email String email,
             Boolean emailAlertsEnabled,
-            Boolean pushAlertsEnabled
+            Boolean pushAlertsEnabled,
+            String ntfyTopicUrl,
+            Boolean ntfyAlertsEnabled
     ) {}
 
-    /** Updates this member's notification preferences (email address, email alerts, push alerts). */
+    /** Updates this member's notification preferences (email, push, and ntfy). */
     @PutMapping("/{id}/notifications")
     public ResponseEntity<ApiResponse<FamilyMemberResponse>> updateNotifications(
             @AuthenticationPrincipal Family family,
@@ -133,7 +135,8 @@ public class FamilyMemberController {
     ) {
         return ResponseEntity.ok(new ApiResponse<>(
                 familyMemberService.updateNotifications(
-                        family, id, request.email(), request.emailAlertsEnabled(), request.pushAlertsEnabled()),
+                        family, id, request.email(), request.emailAlertsEnabled(), request.pushAlertsEnabled(),
+                        request.ntfyTopicUrl(), request.ntfyAlertsEnabled()),
                 "Notification preferences updated"));
     }
 

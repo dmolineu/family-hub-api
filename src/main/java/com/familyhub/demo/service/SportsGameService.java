@@ -59,17 +59,21 @@ public class SportsGameService {
     }
 
     /**
-     * Games live now or about to start, for the live chip; any followed team, shown or not.
-     * Leagues whose source has no live scores are left out: their games would otherwise sit
-     * in the chip as "not started" for hours.
+     * Games live now or about to start, and games final less than
+     * {@code sports.overlay-final-linger} ago, for the live overlay; any followed team,
+     * shown on the calendar or not. Leagues whose source has no live scores are left out:
+     * their games would otherwise sit in the overlay as "not started" for hours.
      */
     public List<SportsGameResponse> live(Family family) {
         Instant now = Instant.now(clock);
+        Instant finalSince = now.minus(properties.getOverlayFinalLinger());
         List<FollowedTeam> teams = followedTeamRepository.findByFamilyOrderByCreatedAtAsc(family);
         return sportsGameRepository.findByFamilyAndStartAtGreaterThanEqualAndStartAtLessThanOrderByStartAtAsc(
                         family, now.minus(properties.getLiveWindowAfter()), now.plus(properties.getLiveWindowBefore()))
                 .stream()
-                .filter(game -> game.getState() == GameState.LIVE || game.getState() == GameState.SCHEDULED)
+                .filter(game -> game.getState() == GameState.LIVE || game.getState() == GameState.SCHEDULED
+                        || (game.getState() == GameState.FINAL && game.getFinalAt() != null
+                        && game.getFinalAt().isAfter(finalSince)))
                 .filter(game -> providers.forLeague(game.getLeague())
                         .map(provider -> provider.liveScores(game.getLeague())).orElse(false))
                 .filter(game -> !followedIn(game, teams).isEmpty())
@@ -126,7 +130,11 @@ public class SportsGameService {
                 followed.stream().map(FollowedTeam::getColor).filter(Objects::nonNull).findFirst().orElse(null),
                 followed.stream().flatMap(t -> t.getFans().stream()).map(FamilyMember::getId).distinct()
                         .sorted(Comparator.naturalOrder()).toList(),
-                followed.stream().anyMatch(FollowedTeam::isHideScores)
+                followed.stream().anyMatch(FollowedTeam::isHideScores),
+                game.getClock(),
+                game.getSituation() == null ? List.of() : Arrays.asList(game.getSituation().split("\n")),
+                game.getFinalAt(),
+                game.getUpdatedAt()
         );
     }
 

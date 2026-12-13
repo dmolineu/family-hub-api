@@ -1,0 +1,13 @@
+{"data": [
+  {"id": 1002, "date": "2027-01-08", "season": 2026, "status": "4th Qtr", "status_state": "in_progress",
+   "period": 4, "time": "0:58", "postseason": false, "postponed": false,
+   "home_team_score": 99, "visitor_team_score": 101, "datetime": "2027-01-09T00:30:00.000Z",
+   "home_in_bonus": true, "visitor_in_bonus": true,
+   "home_team": {"id": 10, "full_name": "Golden State Warriors", "name": "Warriors", "abbreviation": "GSW"},
+   "visitor_team": {"id": 5, "full_name": "Chicago Bulls", "name": "Bulls", "abbreviation": "CHI"}},
+  {"id": 2002, "date": "2027-01-08", "season": 2026, "status": "Final", "status_state": "final",
+   "period": 4, "time": " ", "postseason": false, "postponed": false,
+   "home_team_score": 90, "visitor_team_score": 80, "datetime": "2027-01-09T00:00:00.000Z",
+   "home_team": {"id": 7, "full_name": "Denver Nuggets", "name": "Nuggets", "abbreviation": "DEN"},
+   "visitor_team": {"id": 8, "full_name": "Detroit Pistons", "name": "Pistons", "abbreviation": "DET"}}
+], "meta": {"per_page": 100}}

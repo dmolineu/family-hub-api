@@ -97,6 +97,10 @@ class MlbStatsApiProviderTest {
         assertThat(live.detail()).isEqualTo("Top 5th");
         assertThat(live.away().score()).isEqualTo(2);
         assertThat(live.home().score()).isEqualTo(1);
+        // The overlay's essentials come from the linescore the schedule already carries.
+        assertThat(live.situation()).containsExactly("1 out", "Runners on 1st and 3rd", "2-1");
+        assertThat(live.clock()).isNull();
+        assertThat(opener.situation()).isEmpty();
 
         assertThat(games.get("900005").state()).isEqualTo(GameState.FINAL);
         assertThat(games.get("900005").detail()).isEqualTo("Final/10");

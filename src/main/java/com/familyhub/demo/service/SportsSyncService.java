@@ -179,6 +179,17 @@ public class SportsSyncService {
             cached.setAwayScore(game.away().score());
             cached.setState(game.state());
             cached.setDetail(game.detail());
+            cached.setClock(game.clock());
+            cached.setSituation(game.situation().isEmpty() ? null : String.join("\n", game.situation()));
+            // No source reports when a game ended, so the first read that finds it final
+            // stands in; later reads keep it, or the overlay's "Final" card would never leave.
+            if (game.state() == GameState.FINAL) {
+                if (cached.getFinalAt() == null) {
+                    cached.setFinalAt(now);
+                }
+            } else {
+                cached.setFinalAt(null);
+            }
         }
         cached.setUpdatedAt(now);
         sportsGameRepository.save(cached);

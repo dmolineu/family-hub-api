@@ -33,6 +33,16 @@ public class SportsProperties {
     private String bigballsApiKey = "";
     /** Its free plan allows 250 requests a day, so live games are refreshed this often, not every poll. */
     private Duration bigballsRefreshInterval = Duration.ofMinutes(3);
+    /**
+     * balldontlie: NBA teams, schedules and live scores. Its free plan allows 5 requests a
+     * minute; blank leaves the NBA without a source.
+     */
+    private String balldontlieBaseUrl = "https://api.balldontlie.io";
+    private String balldontlieApiKey = "";
+    /** Requests are spaced at least this far apart, which keeps a daily sync of many teams under 5 a minute. */
+    private Duration balldontlieMinRequestGap = Duration.ofSeconds(13);
+    /** NBA logos from ESPN's logo CDN (balldontlie has none); {abbr} is ESPN's lower-case abbreviation. */
+    private String nbaLogoUrl = "https://a.espncdn.com/i/teamlogos/nba/500/{abbr}.png";
     private Duration connectTimeout = Duration.ofSeconds(3);
     private Duration readTimeout = Duration.ofSeconds(10);
     /** Schedules are kept from this many days back to {@link #scheduleDaysAhead} ahead. */
@@ -46,4 +56,6 @@ public class SportsProperties {
     private Duration teamListTtl = Duration.ofHours(24);
     /** A summary is fetched again after this long, and only while a panel asks for it. */
     private Duration summaryTtl = Duration.ofSeconds(60);
+    /** A finished game stays in the live list (the overlay's "Final" card) this long after it ended. */
+    private Duration overlayFinalLinger = Duration.ofMinutes(30);
 }

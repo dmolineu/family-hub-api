@@ -1,6 +1,8 @@
 package com.familyhub.demo.integration;
 
 import com.familyhub.demo.config.TestcontainersConfig;
+import com.familyhub.demo.model.SportsGame;
+import com.familyhub.demo.repository.SportsGameRepository;
 import com.familyhub.demo.sports.GameSide;
 import com.familyhub.demo.sports.GameState;
 import com.familyhub.demo.sports.GameSummary;
@@ -29,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -58,6 +61,9 @@ class SportsIntegrationTest {
 
     @Autowired
     private SportsLivePoller livePoller;
+
+    @Autowired
+    private SportsGameRepository sportsGameRepository;
 
     @MockitoBean
     private MlbStatsApiProvider mlb;
@@ -92,7 +98,7 @@ class SportsIntegrationTest {
         String token = register().token();
         mockMvc.perform(get("/api/sports/leagues").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data", hasSize(4)))
+                .andExpect(jsonPath("$.data", hasSize(5)))
                 .andExpect(jsonPath("$.data[?(@.league == 'MLB')].available").value(true))
                 .andExpect(jsonPath("$.data[?(@.league == 'MLB')].liveScores").value(true))
                 // nflverse needs no key; live NFL scores need a BigBalls key, which tests never have.
@@ -101,7 +107,10 @@ class SportsIntegrationTest {
                 .andExpect(jsonPath("$.data[?(@.league == 'NFL')].name").value("NFL"))
                 // College sports need a CollegeFootballData key.
                 .andExpect(jsonPath("$.data[?(@.league == 'COLLEGE_FOOTBALL')].available").value(false))
-                .andExpect(jsonPath("$.data[?(@.league == 'MENS_COLLEGE_BASKETBALL')].available").value(false));
+                .andExpect(jsonPath("$.data[?(@.league == 'MENS_COLLEGE_BASKETBALL')].available").value(false))
+                // The NBA needs a balldontlie key.
+                .andExpect(jsonPath("$.data[?(@.league == 'NBA')].available").value(false))
+                .andExpect(jsonPath("$.data[?(@.league == 'NBA')].name").value("NBA"));
     }
 
     @Test
@@ -216,16 +225,71 @@ class SportsIntegrationTest {
                 .andExpect(jsonPath("$.data[0].away.score").value(3))
                 .andExpect(jsonPath("$.data[0].detail").value("Bottom 7th"));
 
-        // Once final, the game leaves the live list and is no longer polled.
+        // Once final, the game stays in the live list for the overlay's "Final" card,
+        // stamped with when it ended, and is no longer polled.
         given(mlb.games(eq(SportsLeague.MLB), anyCollection())).willReturn(List.of(
                 game("g-live", now.minus(1, ChronoUnit.HOURS), GameState.FINAL, 3, 4, "Final")));
         livePoller.refresh();
-        mockMvc.perform(get("/api/sports/live").header("Authorization", "Bearer " + f.token()))
-                .andExpect(jsonPath("$.data", hasSize(0)));
+        String finalAt = JsonPath.read(mockMvc.perform(get("/api/sports/live")
+                        .header("Authorization", "Bearer " + f.token()))
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].state").value("FINAL"))
+                .andExpect(jsonPath("$.data[0].home.score").value(4))
+                .andReturn().getResponse().getContentAsString(), "$.data[0].finalAt");
+        assertThat(Instant.parse(finalAt)).isBetween(now.minusSeconds(5), Instant.now().plusSeconds(5));
         reset(mlb);
         stubLiveScores();
         livePoller.refresh();
         verify(mlb, never()).games(any(), anyCollection());
+
+        // A later read of the same final game keeps the time it first ended...
+        livePoller.syncAll();
+        mockMvc.perform(get("/api/sports/live").header("Authorization", "Bearer " + f.token()))
+                .andExpect(jsonPath("$.data[0].finalAt").value(finalAt));
+
+        // ...and half an hour after that it leaves the list.
+        for (SportsGame cached : sportsGameRepository.findByLeagueAndProviderGameId(SportsLeague.MLB, "g-live")) {
+            cached.setFinalAt(Instant.now().minus(31, ChronoUnit.MINUTES));
+            sportsGameRepository.save(cached);
+        }
+        mockMvc.perform(get("/api/sports/live").header("Authorization", "Bearer " + f.token()))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    void theLiveListCarriesTheClockAndTheSituation() throws Exception {
+        // Its own game id: live refreshes are shared by every family, so reusing g-live
+        // would leave another test's game in a state it does not expect.
+        given(mlb.schedule(eq(SportsLeague.MLB), eq("135"), any(), any())).willReturn(List.of(
+                game("g-clock", now.minus(1, ChronoUnit.HOURS), GameState.LIVE, 1, 2, "Top 5th")));
+        Registered f = register();
+        follow(f, "135");
+        given(mlb.games(eq(SportsLeague.MLB), anyCollection())).willReturn(List.of(new ProviderGame(
+                "g-clock", SportsLeague.MLB, now.minus(1, ChronoUnit.HOURS), false,
+                new GameSide("135", "San Diego Padres", "SD", 2),
+                new GameSide("119", "Los Angeles Dodgers", "LAD", 3),
+                "Petco Park", List.of(), GameState.LIVE, "Bottom 7th", "0:58",
+                List.of("2 outs", "Runner on 2nd"))));
+        livePoller.refresh();
+
+        mockMvc.perform(get("/api/sports/live").header("Authorization", "Bearer " + f.token()))
+                .andExpect(jsonPath("$.data[0].clock").value("0:58"))
+                .andExpect(jsonPath("$.data[0].situation[0]").value("2 outs"))
+                .andExpect(jsonPath("$.data[0].situation[1]").value("Runner on 2nd"))
+                .andExpect(jsonPath("$.data[0].updatedAt").exists())
+                .andExpect(jsonPath("$.data[0].finalAt").doesNotExist());
+
+        // A source with neither (the 10-field form) clears what an earlier read left.
+        given(mlb.games(eq(SportsLeague.MLB), anyCollection())).willReturn(List.of(
+                game("g-clock", now.minus(1, ChronoUnit.HOURS), GameState.LIVE, 3, 2, "Top 8th")));
+        livePoller.refresh();
+        mockMvc.perform(get("/api/sports/live").header("Authorization", "Bearer " + f.token()))
+                .andExpect(jsonPath("$.data[0].clock").doesNotExist())
+                .andExpect(jsonPath("$.data[0].situation", hasSize(0)));
+        // Settled, so no later test's live refresh finds it.
+        given(mlb.games(eq(SportsLeague.MLB), anyCollection())).willReturn(List.of(
+                game("g-clock", now.minus(1, ChronoUnit.HOURS), GameState.CANCELLED, null, null, "Cancelled")));
+        livePoller.refresh();
     }
 
     @Test

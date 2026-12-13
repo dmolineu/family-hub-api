@@ -84,6 +84,18 @@ public class SportsGame {
     @Column(length = 80)
     private String detail;
 
+    /** When the server first saw the game final; the overlay's "Final" card lingers from here. */
+    @Column(name = "final_at")
+    private Instant finalAt;
+
+    /** The provider's game clock while live ("3:44"); null where a source has none. */
+    @Column(length = 10)
+    private String clock;
+
+    /** Short lines for the overlay ("2 outs", "Bonus: CHI"), one per line; null for none. */
+    @Column(length = 200)
+    private String situation;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 }

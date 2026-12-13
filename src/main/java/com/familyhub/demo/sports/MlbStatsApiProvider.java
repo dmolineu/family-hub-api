@@ -114,12 +114,7 @@ public class MlbStatsApiProvider implements SportsDataProvider {
                     linescore.path("strikes").asInt(), outs, outs == 1 ? "" : "s"));
         }
         JsonNode offense = linescore.path("offense");
-        List<String> bases = new ArrayList<>();
-        for (String[] base : new String[][] {{"first", "1st"}, {"second", "2nd"}, {"third", "3rd"}}) {
-            if (offense.has(base[0])) {
-                bases.add(base[1]);
-            }
-        }
+        List<String> bases = bases(offense);
         if (!bases.isEmpty()) {
             situation.add((bases.size() == 1 ? "Runner on " : "Runners on ") + joinWithAnd(bases));
         }
@@ -174,8 +169,37 @@ public class MlbStatsApiProvider implements SportsDataProvider {
                 textOrNull(game.path("venue"), "name"),
                 broadcasts(game.path("broadcasts")),
                 state,
-                detail(state, status, game.path("linescore"))
+                detail(state, status, game.path("linescore")),
+                null,
+                state == GameState.LIVE ? situation(game.path("linescore")) : List.of()
         );
+    }
+
+    /** The overlay's essentials: outs, runners and the count, as "1 out", "Runner on 2nd", "2-1". */
+    private static List<String> situation(JsonNode linescore) {
+        List<String> lines = new ArrayList<>();
+        if (linescore.has("outs")) {
+            int outs = linescore.path("outs").asInt();
+            lines.add("%d out%s".formatted(outs, outs == 1 ? "" : "s"));
+        }
+        List<String> bases = bases(linescore.path("offense"));
+        if (!bases.isEmpty()) {
+            lines.add((bases.size() == 1 ? "Runner on " : "Runners on ") + joinWithAnd(bases));
+        }
+        if (linescore.has("balls") && linescore.has("strikes")) {
+            lines.add(linescore.path("balls").asInt() + "-" + linescore.path("strikes").asInt());
+        }
+        return lines;
+    }
+
+    private static List<String> bases(JsonNode offense) {
+        List<String> bases = new ArrayList<>();
+        for (String[] base : new String[][] {{"first", "1st"}, {"second", "2nd"}, {"third", "3rd"}}) {
+            if (offense.has(base[0])) {
+                bases.add(base[1]);
+            }
+        }
+        return bases;
     }
 
     /**

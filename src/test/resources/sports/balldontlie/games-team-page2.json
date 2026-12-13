@@ -1,0 +1,17 @@
+{"data": [
+  {"id": 1003, "date": "2027-01-05", "season": 2026, "status": "Final", "status_state": "final",
+   "period": 5, "time": " ", "postseason": false, "postponed": false,
+   "home_team_score": 112, "visitor_team_score": 109, "datetime": "2027-01-06T01:00:00.000Z",
+   "home_team": {"id": 5, "full_name": "Chicago Bulls", "name": "Bulls", "abbreviation": "CHI"},
+   "visitor_team": {"id": 10, "full_name": "Golden State Warriors", "name": "Warriors", "abbreviation": "GSW"}},
+  {"id": 1004, "date": "2027-01-03", "season": 2026, "status": "Halftime", "status_state": "in_progress",
+   "period": 2, "time": " ", "postseason": false, "postponed": false,
+   "home_team_score": 50, "visitor_team_score": 52, "datetime": "2027-01-04T01:00:00.000Z",
+   "home_team": {"id": 5, "full_name": "Chicago Bulls", "name": "Bulls", "abbreviation": "CHI"},
+   "visitor_team": {"id": 10, "full_name": "Golden State Warriors", "name": "Warriors", "abbreviation": "GSW"}},
+  {"id": 1005, "date": "2027-01-02", "season": 2026, "status": "Postponed", "status_state": "postponed",
+   "period": 0, "time": " ", "postseason": false, "postponed": true,
+   "home_team_score": 0, "visitor_team_score": 0, "datetime": "2027-01-03T01:00:00.000Z",
+   "home_team": {"id": 5, "full_name": "Chicago Bulls", "name": "Bulls", "abbreviation": "CHI"},
+   "visitor_team": {"id": 10, "full_name": "Golden State Warriors", "name": "Warriors", "abbreviation": "GSW"}}
+], "meta": {"per_page": 2}}

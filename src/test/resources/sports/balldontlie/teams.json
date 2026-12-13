@@ -1,0 +1,8 @@
+{"data": [
+  {"id": 5, "conference": "East", "division": "Central", "city": "Chicago", "name": "Bulls",
+   "full_name": "Chicago Bulls", "abbreviation": "CHI"},
+  {"id": 10, "conference": "West", "division": "Pacific", "city": "Golden State", "name": "Warriors",
+   "full_name": "Golden State Warriors", "abbreviation": "GSW"},
+  {"id": 37, "conference": "", "division": "", "city": "Chicago", "name": "Stags",
+   "full_name": "Chicago Stags", "abbreviation": "CHS"}
+]}

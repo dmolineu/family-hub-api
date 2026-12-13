@@ -5,7 +5,8 @@ public enum SportsLeague {
     NFL("NFL"),
     MLB("MLB"),
     COLLEGE_FOOTBALL("College football"),
-    MENS_COLLEGE_BASKETBALL("Men's college basketball");
+    MENS_COLLEGE_BASKETBALL("Men's college basketball"),
+    NBA("NBA");
 
     private final String displayName;
 

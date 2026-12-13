@@ -40,6 +40,8 @@ sports:
   # BigBalls key; without one those games still show, with final scores.
   cfbd-api-key: ${CFBD_API_KEY:}
   bigballs-api-key: ${BIGBALLS_API_KEY:}
+  # The NBA needs a free balldontlie key (balldontlie.io); without one it shows as not available.
+  balldontlie-api-key: ${BALLDONTLIE_API_KEY:}
   schedule-cron: ${SPORTS_SCHEDULE_CRON:0 30 4 * * *}
 
 # Where screensaver photos are stored. A family picks its folder in the app, but only

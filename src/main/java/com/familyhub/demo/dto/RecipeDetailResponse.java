@@ -15,7 +15,8 @@ public record RecipeDetailResponse(
         List<String> tags,
         boolean favorite,
         LocalDateTime updatedAt,
-        String mealieSlug
+        String mealieSlug,
+        List<String> onHandIngredients
 ) {
     public RecipeDetailResponse(
             UUID id,
@@ -29,6 +30,22 @@ public record RecipeDetailResponse(
             boolean favorite,
             LocalDateTime updatedAt
     ) {
-        this(id, title, imageUrl, ingredients, instructions, note, sourceUrl, tags, favorite, updatedAt, null);
+        this(id, title, imageUrl, ingredients, instructions, note, sourceUrl, tags, favorite, updatedAt, null, List.of());
+    }
+
+    public RecipeDetailResponse(
+            UUID id,
+            String title,
+            String imageUrl,
+            List<String> ingredients,
+            List<String> instructions,
+            String note,
+            String sourceUrl,
+            List<String> tags,
+            boolean favorite,
+            LocalDateTime updatedAt,
+            String mealieSlug
+    ) {
+        this(id, title, imageUrl, ingredients, instructions, note, sourceUrl, tags, favorite, updatedAt, mealieSlug, List.of());
     }
 }

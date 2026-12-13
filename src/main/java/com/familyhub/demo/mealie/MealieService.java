@@ -67,6 +67,9 @@ public class MealieService {
     /** The most recipes returned for full library browse. */
     public static final int LIBRARY_LIMIT = 500;
 
+    /** Default target servings when adding a recipe to the meal planner (family of 5 + 1 extra). */
+    public static final double DEFAULT_TARGET_SERVINGS = 6.0;
+
     /** Mealie's slugs: lower-case letters and digits joined by single hyphens. */
     private static final Pattern SLUG = Pattern.compile("^[a-z0-9]+(?:-[a-z0-9]+)*$");
     private static final int SLUG_MAX_LENGTH = 200;
@@ -130,7 +133,8 @@ public class MealieService {
         MealieRecipe recipe = call(() -> client.recipe(checked))
                 .orElseThrow(() -> new ResourceNotFoundException("Mealie recipe not found: " + checked));
         return new MealieRecipeDetailResponse(recipe.slug(), recipe.name(), recipeUrl(recipe.slug()),
-                imageUrl(recipe.id(), recipe.hasImage()), recipe.ingredients());
+                imageUrl(recipe.id(), recipe.hasImage()), recipe.ingredients(),
+                recipe.onHandIngredients() == null ? List.of() : recipe.onHandIngredients());
     }
 
     // ==================== Unified Recipes ====================
@@ -445,7 +449,8 @@ public class MealieService {
                 r.tags() == null ? List.of() : r.tags(),
                 false,
                 r.updatedAt() != null ? r.updatedAt() : LocalDateTime.now(),
-                r.slug());
+                r.slug(),
+                r.onHandIngredients() == null ? List.of() : r.onHandIngredients());
     }
 
     private MealBoardResponse buildBoard(LocalDate weekStartDate, List<MealieMealPlan> entries) {
@@ -502,7 +507,8 @@ public class MealieService {
                 title,
                 image,
                 mp.text(),
-                mp.recipeSlug());
+                mp.recipeSlug(),
+                hasRecipe && mp.recipeScale() > 0 ? mp.recipeScale() : null);
     }
 
     private void copyEntriesToSlot(List<MealieMealPlan> srcEntries, LocalDate dstDate, MealType dstMealType,
@@ -524,7 +530,8 @@ public class MealieService {
         for (int i = 0; i < srcEntries.size(); i++) {
             MealieMealPlan src = srcEntries.get(i);
             String entryType = (asExtra || i > 0) ? extraEntryType(dstMealType) : mealTypeToEntryType(dstMealType);
-            call(() -> client.createMealPlan(dstDate, entryType, src.recipeId(), src.title(), src.text()));
+            double scale = src.recipeScale() > 0 ? src.recipeScale() : 1.0;
+            call(() -> client.createMealPlan(dstDate, entryType, src.recipeId(), src.title(), src.text(), scale));
         }
     }
 
@@ -535,13 +542,20 @@ public class MealieService {
         String recipeId = null;
         String title = "";
         String text = !isBlank(entry.note()) ? entry.note().trim() : (slotNote != null ? slotNote.trim() : "");
+        double recipeScale = 1.0;
         if (entry.sourceType() == MealEntrySourceType.RECIPE && entry.recipeId() != null) {
             recipeId = entry.recipeId().toString();
+            final String lookupId = recipeId;
+            Optional<MealieRecipe> found = call(() -> client.recipe(lookupId));
+            if (found.isPresent()) {
+                recipeScale = scaleForTargetServings(found.get().servings(), DEFAULT_TARGET_SERVINGS);
+            }
         } else if (!isBlank(entry.mealieSlug())) {
             String slug = normalizeSlug(entry.mealieSlug());
             Optional<MealieRecipe> found = call(() -> client.recipe(slug));
             if (found.isPresent()) {
                 recipeId = found.get().id();
+                recipeScale = scaleForTargetServings(found.get().servings(), DEFAULT_TARGET_SERVINGS);
             } else {
                 title = entry.title() != null ? entry.title().trim() : slug;
             }
@@ -551,7 +565,15 @@ public class MealieService {
         final String finalRecipeId = recipeId;
         final String finalTitle = title;
         final String finalText = text;
-        call(() -> client.createMealPlan(date, entryType, finalRecipeId, finalTitle, finalText));
+        final double finalScale = recipeScale;
+        call(() -> client.createMealPlan(date, entryType, finalRecipeId, finalTitle, finalText, finalScale));
+    }
+
+    static double scaleForTargetServings(double recipeServings, double targetServings) {
+        if (recipeServings <= 0 || targetServings <= 0) {
+            return 1.0;
+        }
+        return Math.round((targetServings / recipeServings) * 100.0) / 100.0;
     }
 
     private static List<MealieMealPlan> matchingEntries(List<MealieMealPlan> dayEntries, MealType mealType) {

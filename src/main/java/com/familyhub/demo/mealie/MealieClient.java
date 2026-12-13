@@ -33,10 +33,16 @@ public interface MealieClient {
         return List.of();
     }
 
-    /** Creates one meal plan entry in Mealie. */
+    /** Creates one meal plan entry in Mealie at default scale (1.0). */
     default MealieMealPlan createMealPlan(LocalDate date, String entryType, String recipeId,
                                           String title, String text) {
         throw new UnsupportedOperationException("createMealPlan not implemented");
+    }
+
+    /** Creates one meal plan entry in Mealie with an explicit recipe scale factor. */
+    default MealieMealPlan createMealPlan(LocalDate date, String entryType, String recipeId,
+                                          String title, String text, double recipeScale) {
+        return createMealPlan(date, entryType, recipeId, title, text);
     }
 
     /** Deletes one meal plan entry in Mealie by its numeric id. */

@@ -100,10 +100,15 @@ public class HttpMealieClient implements MealieClient {
             return Optional.empty();
         }
         List<String> ingredients = new ArrayList<>();
+        List<String> onHandIngredients = new ArrayList<>();
         for (JsonNode line : body.path("recipeIngredient")) {
             String text = firstText(line, "display", "originalText", "note");
             if (text != null) {
                 ingredients.add(text);
+                JsonNode householdsOnHand = line.path("food").path("householdsWithIngredientFood");
+                if (householdsOnHand != null && householdsOnHand.isArray() && !householdsOnHand.isEmpty()) {
+                    onHandIngredients.add(text);
+                }
             }
         }
         List<String> instructions = new ArrayList<>();
@@ -113,6 +118,7 @@ public class HttpMealieClient implements MealieClient {
                 instructions.add(text);
             }
         }
+        double servings = body.path("recipeServings").asDouble(0.0);
         return Optional.of(new MealieRecipe(
                 body.path("id").asString(),
                 body.path("slug").asString(),
@@ -123,7 +129,9 @@ public class HttpMealieClient implements MealieClient {
                 firstText(body, "description"),
                 firstText(body, "orgURL"),
                 parseTags(body),
-                parseDateTime(body.path("updatedAt"))));
+                parseDateTime(body.path("updatedAt")),
+                servings,
+                onHandIngredients));
     }
 
     /** {@inheritDoc} */
@@ -220,12 +228,20 @@ public class HttpMealieClient implements MealieClient {
     @Override
     public MealieMealPlan createMealPlan(LocalDate date, String entryType, String recipeId,
                                          String title, String text) {
+        return createMealPlan(date, entryType, recipeId, title, text, 1.0);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public MealieMealPlan createMealPlan(LocalDate date, String entryType, String recipeId,
+                                         String title, String text, double recipeScale) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("date", date.toString());
         payload.put("entryType", entryType);
         payload.put("title", title == null ? "" : title);
         payload.put("text", text == null ? "" : text);
         payload.put("recipeId", recipeId);
+        payload.put("recipeScale", recipeScale > 0 ? recipeScale : 1.0);
         JsonNode body = restClient.post()
                 .uri(base() + "/api/households/mealplans")
                 .header(HttpHeaders.AUTHORIZATION, bearer())
@@ -391,7 +407,8 @@ public class HttpMealieClient implements MealieClient {
                 hasText(item.path("recipeId")) ? item.path("recipeId").asString() : (hasRecipe ? recipe.path("id").asString() : null),
                 hasRecipe ? firstText(recipe, "slug") : null,
                 hasRecipe ? firstText(recipe, "name") : null,
-                hasRecipe && hasText(recipe.path("image")));
+                hasRecipe && hasText(recipe.path("image")),
+                item.path("recipeScale").asDouble(1.0));
     }
 
     private MealieShoppingItem parseShoppingItem(JsonNode item, String fallbackListId) {

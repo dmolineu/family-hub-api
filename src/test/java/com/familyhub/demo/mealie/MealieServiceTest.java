@@ -184,4 +184,26 @@ class MealieServiceTest {
         var cleared = service.clearCompletedGroceryItems(listId);
         assertThat(cleared.removedCount()).isEqualTo(1);
     }
+
+    @Test
+    void scaleForTargetServingsScalesToSixServingsCleanly() {
+        assertThat(MealieService.scaleForTargetServings(4.0, 6.0)).isEqualTo(1.5);
+        assertThat(MealieService.scaleForTargetServings(6.0, 6.0)).isEqualTo(1.0);
+        assertThat(MealieService.scaleForTargetServings(8.0, 6.0)).isEqualTo(0.75);
+        assertThat(MealieService.scaleForTargetServings(0.0, 6.0)).isEqualTo(1.0);
+    }
+
+    @Test
+    void recipeDetailCarriesOnHandIngredientsFromMealie() {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        given(client.recipe(id.toString())).willReturn(Optional.of(new MealieRecipe(
+                id.toString(), "lemon-chicken", "Lemon Chicken", true,
+                List.of("1 lb chicken", "1 tsp kosher salt", "2 tbsp olive oil"),
+                List.of("Cook it."), null, null, List.of("Healthy"), null, 4.0,
+                List.of("1 tsp kosher salt", "2 tbsp olive oil"))));
+
+        var detail = service.getRecipeDetail(id);
+
+        assertThat(detail.onHandIngredients()).containsExactly("1 tsp kosher salt", "2 tbsp olive oil");
+    }
 }

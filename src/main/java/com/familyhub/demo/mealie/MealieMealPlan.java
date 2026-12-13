@@ -12,6 +12,11 @@ public record MealieMealPlan(
         String recipeId,
         String recipeSlug,
         String recipeName,
-        boolean recipeHasImage
+        boolean recipeHasImage,
+        double recipeScale
 ) {
+    public MealieMealPlan(long id, LocalDate date, String entryType, String title, String text,
+                          String recipeId, String recipeSlug, String recipeName, boolean recipeHasImage) {
+        this(id, date, entryType, title, text, recipeId, recipeSlug, recipeName, recipeHasImage, 1.0);
+    }
 }

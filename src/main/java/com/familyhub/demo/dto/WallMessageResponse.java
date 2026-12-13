@@ -6,7 +6,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /** A message the wall shows (and reads aloud once per screen). */
-public record WallMessageResponse(UUID id, String text, UUID fromMemberId, String fromName, Instant createdAt) {
+public record WallMessageResponse(UUID id, String text, UUID fromMemberId, String fromName, Instant createdAt,
+                                  String drawingDataUrl) {
 
     /** Maps a stored message. */
     public static WallMessageResponse toDto(WallMessage message) {
@@ -15,6 +16,7 @@ public record WallMessageResponse(UUID id, String text, UUID fromMemberId, Strin
                 message.getText(),
                 message.getFromMember() == null ? null : message.getFromMember().getId(),
                 message.getFromName(),
-                message.getCreatedAt());
+                message.getCreatedAt(),
+                message.getDrawingDataUrl());
     }
 }

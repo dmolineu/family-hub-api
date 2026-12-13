@@ -46,13 +46,27 @@ public class WallMessageService {
      */
     @Transactional
     public WallMessageResponse send(Family family, WallMessageRequest request) {
+        String cleanText = request.text() == null ? "" : request.text().trim();
+        String drawing = request.drawingDataUrl() == null ? null : request.drawingDataUrl().trim();
+        if (drawing != null && drawing.isEmpty()) {
+            drawing = null;
+        }
+        if (drawing != null) {
+            if (!drawing.startsWith("data:image/png;base64,") || drawing.length() > 350_000) {
+                throw new com.familyhub.demo.exception.BadRequestException("Drawing must be a PNG under 250 KB.");
+            }
+        }
+        if (cleanText.isEmpty() && drawing == null) {
+            throw new com.familyhub.demo.exception.BadRequestException("Type a message");
+        }
         FamilyMember from = request.fromMemberId() == null ? null
                 : familyMemberRepository.findById(request.fromMemberId())
                         .filter(m -> m.getFamily().getId().equals(family.getId()))
                         .orElseThrow(() -> new ResourceNotFoundException("Family Member", request.fromMemberId()));
         WallMessage message = new WallMessage();
         message.setFamily(family);
-        message.setText(request.text().trim());
+        message.setText(cleanText.isEmpty() ? "Drawing" : cleanText);
+        message.setDrawingDataUrl(drawing);
         message.setFromMember(from);
         message.setFromName(from == null ? null : from.getName());
         message.setCreatedAt(Instant.now(clock));

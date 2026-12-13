@@ -31,6 +31,10 @@ public class WallMessage {
     @Column(nullable = false, length = 280)
     private String text;
 
+    /** Optional PNG data URL from the finger-drawn note board. */
+    @Column(name = "drawing_data_url", columnDefinition = "TEXT")
+    private String drawingDataUrl;
+
     /** Who sent it, if they said; null once that member is deleted. */
     @ManyToOne
     @JoinColumn(name = "from_member_id")

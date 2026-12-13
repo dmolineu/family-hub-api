@@ -7,11 +7,17 @@ import java.util.UUID;
 
 /** A message for the wall, and optionally who it is from. */
 public record WallMessageRequest(
-        @NotBlank(message = "Type a message")
         @Size(max = 280, message = "Keep a message to 280 characters")
         String text,
 
         /** The member sending it; null when nobody says. */
-        UUID fromMemberId
+        UUID fromMemberId,
+
+        /** Optional PNG data URL from the finger-drawn note board. */
+        String drawingDataUrl
 ) {
+    /** Backward-compatible 2-arg constructor. */
+    public WallMessageRequest(String text, UUID fromMemberId) {
+        this(text, fromMemberId, null);
+    }
 }

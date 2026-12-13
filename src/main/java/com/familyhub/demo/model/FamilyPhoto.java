@@ -58,4 +58,7 @@ public class FamilyPhoto {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "hidden_from_slideshow", nullable = false)
+    private boolean hiddenFromSlideshow = false;
 }

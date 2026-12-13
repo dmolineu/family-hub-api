@@ -29,7 +29,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final FamilyService familyService;
-    private final DeviceTokenService deviceTokenService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DeviceTokenService deviceTokenService;
 
 
     @Override
@@ -40,7 +41,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // Attempt authentication
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            if (token.startsWith(DeviceTokenService.TOKEN_PREFIX)) {
+            if (token.startsWith(DeviceTokenService.TOKEN_PREFIX) && deviceTokenService != null) {
                 deviceTokenService.authenticate(token).ifPresent(family -> {
                     UsernamePasswordAuthenticationToken auth =
                             new UsernamePasswordAuthenticationToken(family, null, family.getAuthorities());

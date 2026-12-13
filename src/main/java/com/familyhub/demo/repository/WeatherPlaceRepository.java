@@ -14,6 +14,4 @@ public interface WeatherPlaceRepository extends JpaRepository<WeatherPlace, UUID
 
     /** One place, only when it belongs to the family. */
     Optional<WeatherPlace> findByIdAndFamilyId(UUID id, UUID familyId);
-
-    void deleteByFamilyId(UUID familyId);
 }

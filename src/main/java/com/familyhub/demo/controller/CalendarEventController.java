@@ -6,9 +6,7 @@ import com.familyhub.demo.dto.calendar.CalendarWriteRequest;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.service.CalendarQueryService;
 import com.familyhub.demo.service.CalendarWriteService;
-import com.familyhub.demo.service.ParentPinService;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -17,7 +15,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,8 +35,6 @@ public class CalendarEventController {
 
     private final CalendarQueryService query;
     private final CalendarWriteService writes;
-    @Autowired(required = false)
-    private ParentPinService parentPinService;
 
     /**
      * Creates the controller.
@@ -122,14 +117,8 @@ public class CalendarEventController {
      * @return no content
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(
-            @AuthenticationPrincipal Family family,
-            @PathVariable UUID id,
-            @RequestParam(required = false) String etag,
-            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass) {
-        if (parentPinService != null) {
-            parentPinService.requireParentPassIfConfigured(family, parentPass);
-        }
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal Family family, @PathVariable UUID id,
+                                       @RequestParam(required = false) String etag) {
         writes.delete(family, id, etag);
         return ResponseEntity.noContent().build();
     }
@@ -160,14 +149,8 @@ public class CalendarEventController {
      * @return no content
      */
     @DeleteMapping("/{id}/instances/{originalStart}")
-    public ResponseEntity<Void> deleteOccurrence(
-            @AuthenticationPrincipal Family family,
-            @PathVariable UUID id,
-            @PathVariable String originalStart,
-            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass) {
-        if (parentPinService != null) {
-            parentPinService.requireParentPassIfConfigured(family, parentPass);
-        }
+    public ResponseEntity<Void> deleteOccurrence(@AuthenticationPrincipal Family family, @PathVariable UUID id,
+                                                 @PathVariable String originalStart) {
         writes.deleteOccurrence(family, id, originalStart);
         return ResponseEntity.noContent().build();
     }
@@ -198,14 +181,8 @@ public class CalendarEventController {
      * @return no content
      */
     @DeleteMapping("/{id}/instances/{originalStart}/following")
-    public ResponseEntity<Void> deleteFollowing(
-            @AuthenticationPrincipal Family family,
-            @PathVariable UUID id,
-            @PathVariable String originalStart,
-            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass) {
-        if (parentPinService != null) {
-            parentPinService.requireParentPassIfConfigured(family, parentPass);
-        }
+    public ResponseEntity<Void> deleteFollowing(@AuthenticationPrincipal Family family, @PathVariable UUID id,
+                                                @PathVariable String originalStart) {
         writes.deleteFollowing(family, id, originalStart);
         return ResponseEntity.noContent().build();
     }

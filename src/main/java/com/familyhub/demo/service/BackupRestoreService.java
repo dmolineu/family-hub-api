@@ -7,15 +7,12 @@ import com.familyhub.demo.dto.RewardBackup;
 import com.familyhub.demo.dto.BackupDocument.ActivityBackup;
 import com.familyhub.demo.dto.BackupDocument.CompletionBackup;
 import com.familyhub.demo.dto.BackupDocument.EventBackup;
-import com.familyhub.demo.dto.BackupDocument.GameScoreBackup;
-import com.familyhub.demo.dto.BackupDocument.GameSettingsBackup;
 import com.familyhub.demo.dto.BackupDocument.ItemBackup;
 import com.familyhub.demo.dto.BackupDocument.ListBackup;
 import com.familyhub.demo.dto.BackupDocument.MealEntryBackup;
 import com.familyhub.demo.dto.BackupDocument.MealSlotBackup;
 import com.familyhub.demo.dto.BackupDocument.MemberBackup;
 import com.familyhub.demo.dto.BackupDocument.RecipeBackup;
-import com.familyhub.demo.dto.BackupDocument.WeatherPlaceBackup;
 import com.familyhub.demo.dto.RestoreSummary;
 import com.familyhub.demo.exception.BadRequestException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
@@ -29,8 +26,6 @@ import com.familyhub.demo.model.ChoreTemplate;
 import com.familyhub.demo.model.EventSource;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.model.FamilyMember;
-import com.familyhub.demo.model.GameBestScore;
-import com.familyhub.demo.model.GameSettings;
 import com.familyhub.demo.model.ListCategory;
 import com.familyhub.demo.model.ListCategoryCatalogScope;
 import com.familyhub.demo.model.ListKind;
@@ -43,14 +38,11 @@ import com.familyhub.demo.model.RecipeInstruction;
 import com.familyhub.demo.model.RecipeTag;
 import com.familyhub.demo.model.SharedList;
 import com.familyhub.demo.model.SharedListItem;
-import com.familyhub.demo.model.WeatherPlace;
 import com.familyhub.demo.repository.ChoreActivityRepository;
 import com.familyhub.demo.repository.ChorePeriodCompletionRepository;
 import com.familyhub.demo.repository.ChoreTemplateRepository;
 import com.familyhub.demo.repository.FamilyMemberRepository;
 import com.familyhub.demo.repository.FamilyRepository;
-import com.familyhub.demo.repository.GameBestScoreRepository;
-import com.familyhub.demo.repository.GameSettingsRepository;
 import com.familyhub.demo.repository.ListCategoryCatalogScopeRepository;
 import com.familyhub.demo.repository.ListCategoryRepository;
 import com.familyhub.demo.repository.ListPreferencesRepository;
@@ -58,7 +50,6 @@ import com.familyhub.demo.repository.MealSlotRepository;
 import com.familyhub.demo.repository.RecipeRepository;
 import com.familyhub.demo.repository.SharedListItemRepository;
 import com.familyhub.demo.repository.SharedListRepository;
-import com.familyhub.demo.repository.WeatherPlaceRepository;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -100,9 +91,6 @@ public class BackupRestoreService {
     private final PointRequestService pointRequestService;
     private final SportsTeamService sportsTeamService;
     private final BirthdayContactService birthdayContactService;
-    private final GameSettingsRepository gameSettingsRepository;
-    private final GameBestScoreRepository gameBestScoreRepository;
-    private final WeatherPlaceRepository weatherPlaceRepository;
     private final EntityManager entityManager;
 
     @Transactional
@@ -144,9 +132,6 @@ public class BackupRestoreService {
         pointRequestService.deleteAll(family);
         int followedTeams = sportsTeamService.replaceAll(document.followedTeams(), family, members);
         int birthdayContacts = birthdayContactService.replaceAll(document.birthdayContacts(), family);
-        restoreGameSettings(document.gameSettings(), family);
-        restoreGameScores(document.gameScores(), family, members);
-        restoreWeatherPlaces(document.weatherPlaces(), family);
 
         return new RestoreSummary(
                 document.members().size(),
@@ -279,58 +264,10 @@ public class BackupRestoreService {
         return idsByRef;
     }
 
-    private void restoreGameSettings(GameSettingsBackup backup, Family family) {
-        if (backup == null) return;
-        GameSettings settings = new GameSettings();
-        settings.setFamilyId(family.getId());
-        settings.setEnabled(backup.enabled());
-        settings.setPointsPerBlock(backup.pointsPerBlock());
-        settings.setBlockMinutes(backup.blockMinutes());
-        settings.setAllowedHoursEnabled(backup.allowedHoursEnabled());
-        settings.setAllowedFrom(backup.allowedFrom());
-        settings.setAllowedUntil(backup.allowedUntil());
-        settings.setDailyCapEnabled(backup.dailyCapEnabled());
-        settings.setDailyCapMinutes(backup.dailyCapMinutes());
-        settings.setChoresFirst(backup.choresFirst());
-        settings.setPinToStart(backup.pinToStart());
-        settings.setMaxPointsPerSession(backup.maxPointsPerSession());
-        gameSettingsRepository.save(settings);
-    }
-
-    private void restoreGameScores(List<GameScoreBackup> backups, Family family, Map<String, FamilyMember> members) {
-        if (backups == null) return;
-        for (GameScoreBackup backup : backups) {
-            FamilyMember member = members.get(backup.member());
-            if (member == null) continue;
-            GameBestScore score = new GameBestScore();
-            score.setFamily(family);
-            score.setMember(member);
-            score.setGame(backup.game());
-            score.setScore(backup.score());
-            score.setAchievedAt(backup.achievedAt());
-            gameBestScoreRepository.save(score);
-        }
-    }
-
-    private void restoreWeatherPlaces(List<WeatherPlaceBackup> backups, Family family) {
-        if (backups == null) return;
-        for (WeatherPlaceBackup backup : backups) {
-            WeatherPlace place = new WeatherPlace();
-            place.setFamilyId(family.getId());
-            place.setName(backup.name().trim());
-            place.setLatitude(backup.latitude());
-            place.setLongitude(backup.longitude());
-            weatherPlaceRepository.save(place);
-        }
-    }
-
     /** Everything the family owns except the members being kept. Order respects the one NO ACTION FK. */
     private void wipe(Family family, Set<UUID> membersToKeep) {
         mealSlotRepository.deleteAll(mealSlotRepository.findByFamilyOrderByWeekStartDateAscDayIndexAscMealTypeAsc(family));
         recipeRepository.deleteAll(recipeRepository.findByFamilyOrderByCreatedAtAsc(family));
-        gameBestScoreRepository.deleteByFamily(family);
-        gameSettingsRepository.findById(family.getId()).ifPresent(gameSettingsRepository::delete);
-        weatherPlaceRepository.deleteByFamilyId(family.getId());
         choreActivityRepository.deleteByFamily(family);
         chorePeriodCompletionRepository.deleteByFamily(family);
         choreTemplateRepository.deleteByFamily(family);

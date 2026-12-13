@@ -25,6 +25,4 @@ public interface GameBestScoreRepository extends JpaRepository<GameBestScore, UU
             + "and s.member <> :member")
     Integer findBestOfOthers(@Param("family") Family family, @Param("game") String game,
                              @Param("member") FamilyMember member);
-
-    void deleteByFamily(Family family);
 }

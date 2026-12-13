@@ -51,9 +51,7 @@ public class FamilyMemberController {
     @PostMapping
     public ResponseEntity<ApiResponse<FamilyMemberResponse>> addFamilyMember(
             @AuthenticationPrincipal Family family,
-            @Valid @RequestBody FamilyMemberRequest request,
-            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+            @Valid @RequestBody FamilyMemberRequest request) {
 
         FamilyMemberResponse response = familyMemberService.addFamilyMember(family, request);
         URI location = URI.create("/api/family/members/" + response.id());
@@ -67,10 +65,8 @@ public class FamilyMemberController {
     public ResponseEntity<ApiResponse<FamilyMemberResponse>> updateFamilyMember(
             @AuthenticationPrincipal Family family,
             @Valid @RequestBody FamilyMemberRequest familyMemberRequest,
-            @PathVariable UUID id,
-            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
+            @PathVariable UUID id
     ) {
-        parentPinService.requireParentPassForMemberUpdateIfConfigured(family, id, familyMemberRequest.email(), parentPass);
         FamilyMemberResponse response = familyMemberService.updateFamilyMember(family, id, familyMemberRequest);
         return ResponseEntity.ok(new ApiResponse<>(response, "Family Member Updated"));
     }
@@ -78,10 +74,8 @@ public class FamilyMemberController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteFamilyMember(
             @AuthenticationPrincipal Family family,
-            @PathVariable UUID id,
-            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
+            @PathVariable UUID id
     ) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
         familyMemberService.deleteFamilyMember(family, id);
         return ResponseEntity.noContent().build();
     }

@@ -29,11 +29,7 @@ public class FamilyController {
     }
 
     @PutMapping("/family")
-    ResponseEntity<ApiResponse<FamilyResponse>> updateFamily(
-            @AuthenticationPrincipal Family family,
-            @RequestBody @Valid FamilyRequest update,
-            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+    ResponseEntity<ApiResponse<FamilyResponse>> updateFamily(@AuthenticationPrincipal Family family, @RequestBody @Valid FamilyRequest update) {
         FamilyResponse response = familyService.updateFamily(family.getId(), update);
         return ResponseEntity.ok(new ApiResponse<>(response, "Update"));
     }
@@ -52,10 +48,7 @@ public class FamilyController {
     }
 
     @DeleteMapping("/family")
-    ResponseEntity<Void> deleteFamily(
-            @AuthenticationPrincipal Family family,
-            @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+    ResponseEntity<Void> deleteFamily(@AuthenticationPrincipal Family family) {
         familyService.deleteFamily(family.getId());
         return ResponseEntity.noContent().build();
     }

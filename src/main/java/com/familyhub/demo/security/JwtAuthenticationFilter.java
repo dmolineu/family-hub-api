@@ -1,6 +1,7 @@
 package com.familyhub.demo.security;
 
 import com.familyhub.demo.model.Family;
+import com.familyhub.demo.service.DeviceTokenService;
 import com.familyhub.demo.service.FamilyService;
 import com.familyhub.demo.service.JwtService;
 import io.jsonwebtoken.JwtException;
@@ -28,6 +29,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final FamilyService familyService;
+    private final DeviceTokenService deviceTokenService;
 
 
     @Override
@@ -38,26 +40,34 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // Attempt authentication
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            try {
-                // 1.) validate
-                String uuid = jwtService.extractSubject(token);
-                Family family = familyService.findFamilyById(UUID.fromString(uuid));
-                // A password change bumps the version; tokens from before it no longer sign in.
-                if (jwtService.extractPasswordVersion(token) != family.getPasswordVersion()) {
-                    throw new JwtException("Token was issued before the last password change");
+            if (token.startsWith(DeviceTokenService.TOKEN_PREFIX)) {
+                deviceTokenService.authenticate(token).ifPresent(family -> {
+                    UsernamePasswordAuthenticationToken auth =
+                            new UsernamePasswordAuthenticationToken(family, null, family.getAuthorities());
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                });
+            } else {
+                try {
+                    // 1.) validate
+                    String uuid = jwtService.extractSubject(token);
+                    Family family = familyService.findFamilyById(UUID.fromString(uuid));
+                    // A password change bumps the version; tokens from before it no longer sign in.
+                    if (jwtService.extractPasswordVersion(token) != family.getPasswordVersion()) {
+                        throw new JwtException("Token was issued before the last password change");
+                    }
+
+                    // 2.) Set security context
+                    UsernamePasswordAuthenticationToken auth =
+                            new UsernamePasswordAuthenticationToken(family, null, family.getAuthorities());
+
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                } catch (JwtException e) {
+                    // Store error in request object
+                    log.debug("JWT validation failed: {}", e.getMessage());
+                    request.setAttribute(JWT_ERROR_ATTRIBUTE, e);
+                } catch (Exception e) {
+                    log.warn("Unexpected error during authentication", e);
                 }
-
-                // 2.) Set security context
-                UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(family, null, family.getAuthorities());
-
-                SecurityContextHolder.getContext().setAuthentication(auth);
-            } catch (JwtException e) {
-                // Store error in request object
-                log.debug("JWT validation failed: {}", e.getMessage());
-                request.setAttribute(JWT_ERROR_ATTRIBUTE, e);
-            } catch (Exception e) {
-                log.warn("Unexpected error during authentication", e);
             }
         }
         filterChain.doFilter(request, response);

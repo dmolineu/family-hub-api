@@ -7,6 +7,7 @@ import com.familyhub.demo.dto.LearnSettingsRequest;
 import com.familyhub.demo.dto.LearnSettingsResponse;
 import com.familyhub.demo.dto.LearnSiteRequest;
 import com.familyhub.demo.dto.LearnSiteResponse;
+import com.familyhub.demo.dto.LearnTodayResponse;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.service.LearnService;
 import com.familyhub.demo.service.LearnSiteService;
@@ -113,6 +114,12 @@ public class LearnController {
     @GetMapping("/sessions/active")
     public ResponseEntity<ApiResponse<List<LearnSessionResponse>>> active(@AuthenticationPrincipal Family family) {
         return ResponseEntity.ok(new ApiResponse<>(learnService.active(family), ""));
+    }
+
+    /** Each member's Learn minutes today and their limit. */
+    @GetMapping("/today")
+    public ResponseEntity<ApiResponse<List<LearnTodayResponse>>> today(@AuthenticationPrincipal Family family) {
+        return ResponseEntity.ok(new ApiResponse<>(learnService.today(family), ""));
     }
 
     /** Stops a session early: its own member, or anyone with a parent's unlock. */

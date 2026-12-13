@@ -215,6 +215,7 @@ class LearnIntegrationTest {
                 .andExpect(jsonPath("$.data.memberId").value(f.mayaId()))
                 .andExpect(jsonPath("$.data.siteId").value(siteId))
                 .andExpect(jsonPath("$.data.siteTitle").value("Scratch"))
+                .andExpect(jsonPath("$.data.siteUrl").value("https://scratch.mit.edu/"))
                 .andExpect(jsonPath("$.data.minutes").value(20))
                 .andExpect(jsonPath("$.data.points").value(0))
                 .andExpect(jsonPath("$.data.endsAt").exists());
@@ -227,14 +228,53 @@ class LearnIntegrationTest {
     void aKidStopsAtTheDailyLimit() throws Exception {
         Family f = familyWithAKid();
         String siteId = addSite(f, "Scratch", "https://scratch.mit.edu/", "[]");
-        String id = JsonPath.read(start(f, f.mayaId(), siteId, 20).andExpect(status().isCreated())
+        String first = JsonPath.read(start(f, f.mayaId(), siteId, 20).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.data.id");
+        // Stopped at once: it counts as 1 minute (minutes used, rounded up), not 20.
+        endOwn(f, first, f.mayaId());
+        start(f, f.mayaId(), siteId, 30)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("29 more minutes of Learn today")));
+        start(f, f.mayaId(), siteId, 29).andExpect(status().isCreated());
+    }
+
+    @Test
+    void comingBackEarlyCountsOnlyTheMinutesUsedRoundedUp() throws Exception {
+        Family f = familyWithAKid();
+        String siteId = addSite(f, "Scratch", "https://scratch.mit.edu/", "[]");
+        String id = JsonPath.read(start(f, f.mayaId(), siteId, 20)
                 .andReturn().getResponse().getContentAsString(), "$.data.id");
         endOwn(f, id, f.mayaId());
+        mockMvc.perform(get("/api/learn/today").header("Authorization", auth(f)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.memberId == '%s')].usedMinutes".formatted(f.mayaId())).value(1))
+                .andExpect(jsonPath("$.data[?(@.memberId == '%s')].limitMinutes".formatted(f.mayaId())).value(30));
+    }
 
-        start(f, f.mayaId(), siteId, 15)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message", containsString("10 more minutes of Learn today")));
-        start(f, f.mayaId(), siteId, 10).andExpect(status().isCreated());
+    @Test
+    void aRunningSessionHoldsAllItsMinutes() throws Exception {
+        Family f = familyWithAKid();
+        String siteId = addSite(f, "Scratch", "https://scratch.mit.edu/", "[]");
+        start(f, f.mayaId(), siteId, 20).andExpect(status().isCreated());
+        mockMvc.perform(get("/api/learn/today").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data[?(@.memberId == '%s')].usedMinutes".formatted(f.mayaId())).value(20));
+    }
+
+    @Test
+    void todayShowsEachKidsOwnLimitAndNoneForParents() throws Exception {
+        Family f = familyWithAKid();
+        saveSettings(f, "\"memberLimits\": [{\"memberId\": \"%s\", \"dailyMinutes\": 45}]".formatted(f.mayaId()));
+        mockMvc.perform(get("/api/learn/today").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data", hasSize(2)))
+                .andExpect(jsonPath("$.data[?(@.memberId == '%s')].limitMinutes".formatted(f.mayaId())).value(45))
+                .andExpect(jsonPath("$.data[?(@.memberId == '%s')].usedMinutes".formatted(f.mayaId())).value(0))
+                .andExpect(jsonPath("$.data[?(@.memberId == '%s')].limitMinutes".formatted(f.momId())).value(
+                        org.hamcrest.Matchers.contains((Object) null)));
+
+        saveSettings(f, "\"dailyCapEnabled\": false");
+        mockMvc.perform(get("/api/learn/today").header("Authorization", auth(f)))
+                .andExpect(jsonPath("$.data[?(@.memberId == '%s')].limitMinutes".formatted(f.mayaId())).value(
+                        org.hamcrest.Matchers.contains((Object) null)));
     }
 
     @Test

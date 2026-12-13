@@ -20,9 +20,8 @@ public interface LearnSessionRepository extends JpaRepository<LearnSession, UUID
             + "and s.endsAt > :now order by s.startedAt")
     List<LearnSession> findActive(@Param("family") Family family, @Param("now") Instant now);
 
-    /** Minutes a member started since a moment (the start of their day); stopping early still counts. */
-    @Query("select coalesce(sum(s.minutes), 0) from LearnSession s where s.member = :member and s.startedAt >= :since")
-    int sumMinutesSince(@Param("member") FamilyMember member, @Param("since") Instant since);
+    /** A member's sessions since a moment (the start of their day). */
+    List<LearnSession> findByMemberAndStartedAtGreaterThanEqual(FamilyMember member, Instant since);
 
     Optional<LearnSession> findByIdAndFamily(UUID id, Family family);
 }

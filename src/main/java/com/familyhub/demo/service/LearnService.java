@@ -5,6 +5,7 @@ import com.familyhub.demo.dto.LearnSessionRequest;
 import com.familyhub.demo.dto.LearnSessionResponse;
 import com.familyhub.demo.dto.LearnSettingsRequest;
 import com.familyhub.demo.dto.LearnSettingsResponse;
+import com.familyhub.demo.dto.LearnTodayResponse;
 import com.familyhub.demo.exception.BadRequestException;
 import com.familyhub.demo.exception.ConflictException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
@@ -21,6 +22,7 @@ import com.familyhub.demo.repository.FamilyMemberRepository;
 import com.familyhub.demo.repository.LearnMemberLimitRepository;
 import com.familyhub.demo.repository.LearnSessionRepository;
 import com.familyhub.demo.repository.LearnSettingsRepository;
+import com.familyhub.demo.repository.LearnSiteRepository;
 import com.familyhub.demo.repository.RewardRedemptionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,8 +36,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Learn's settings and sessions (plan PLAN-2026-12-13-learn-sites.md). Learn is free by
@@ -43,7 +47,9 @@ import java.util.UUID;
  * price (user, 2026-12-13). Kids have a daily limit, 30 minutes unless a parent changes it
  * for the family or for one kid, counted apart from game time. Parents are never limited
  * and never pay, but their own PIN proves it is them. A session's end is the server's
- * {@code endsAt}, so no screen can stretch it; stopping early refunds nothing.
+ * {@code endsAt}, so no screen can stretch it. Stopping early refunds no points, but only
+ * the minutes used (rounded up) count toward the day (phase 2: a kid who comes back from
+ * the wall's Learn window after 2 minutes keeps the rest of their time).
  */
 @Slf4j
 @Service
@@ -58,6 +64,7 @@ public class LearnService {
     private final LearnMemberLimitRepository limitRepository;
     private final LearnSessionRepository sessionRepository;
     private final LearnSiteService siteService;
+    private final LearnSiteRepository siteRepository;
     private final FamilyMemberRepository familyMemberRepository;
     private final ChoreActivityRepository choreActivityRepository;
     private final RewardRedemptionRepository rewardRedemptionRepository;
@@ -167,13 +174,29 @@ public class LearnService {
         }
         log.info("Learn session started, familyId={}, memberId={}, siteId={}, minutes={}, points={}",
                 family.getId(), member.getId(), site.getId(), minutes, cost);
-        return LearnSessionResponse.toDto(saved);
+        return LearnSessionResponse.toDto(saved, site.getUrl());
     }
 
-    /** Sessions running now. */
+    /** Sessions running now, with their sites' addresses for the wall's helper. */
     public List<LearnSessionResponse> active(Family family) {
+        Map<UUID, String> urls = siteRepository.findByFamilyOrderBySortOrderAscCreatedAtAsc(family).stream()
+                .collect(Collectors.toMap(LearnSite::getId, LearnSite::getUrl));
         return sessionRepository.findActive(family, Instant.now(clock)).stream()
-                .map(LearnSessionResponse::toDto)
+                .map(s -> LearnSessionResponse.toDto(s, s.getSiteId() == null ? null : urls.get(s.getSiteId())))
+                .toList();
+    }
+
+    /** Each member's Learn minutes today and their limit (null for none), for the Learn screen. */
+    public List<LearnTodayResponse> today(Family family) {
+        LearnSettings s = settingsOf(family);
+        Instant now = Instant.now(clock);
+        Instant dayStart = dayStart(family, now);
+        Map<UUID, Integer> own = limitRepository.findByFamilyIdOrderByMemberId(family.getId()).stream()
+                .collect(Collectors.toMap(LearnMemberLimit::getMemberId, LearnMemberLimit::getDailyMinutes));
+        return familyMemberRepository.findByFamily(family).stream()
+                .map(m -> new LearnTodayResponse(m.getId(), m.getName(), usedMinutes(m, dayStart, now),
+                        m.getRole() != MemberRole.KID || !s.isDailyCapEnabled() ? null
+                                : own.getOrDefault(m.getId(), s.getDailyCapMinutes())))
                 .toList();
     }
 
@@ -207,15 +230,36 @@ public class LearnService {
         int limit = limitRepository.findById(member.getId())
                 .map(LearnMemberLimit::getDailyMinutes)
                 .orElse(s.getDailyCapMinutes());
-        ZoneId zone = ZoneId.of(FamilyTimezoneResolver.resolveStoredTimezoneOrDefault(family.getTimezone()));
-        Instant dayStart = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
-        int left = limit - sessionRepository.sumMinutesSince(member, dayStart);
+        int left = limit - usedMinutes(member, dayStart(family, now), now);
         if (minutes > left) {
             throw new ConflictException(left <= 0
                     ? member.getName() + " has used today's Learn time."
                     : "%s has %d more minutes of Learn today.".formatted(member.getName(), left),
                     ConflictException.KID_LIMIT);
         }
+    }
+
+    private static Instant dayStart(Family family, Instant now) {
+        ZoneId zone = ZoneId.of(FamilyTimezoneResolver.resolveStoredTimezoneOrDefault(family.getTimezone()));
+        return now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
+    }
+
+    /**
+     * Minutes used since the day began: a session stopped early counts the minutes it ran,
+     * rounded up (never more than it was started for); one still running or run to its end
+     * counts all of its minutes.
+     */
+    private int usedMinutes(FamilyMember member, Instant dayStart, Instant now) {
+        int used = 0;
+        for (LearnSession session : sessionRepository.findByMemberAndStartedAtGreaterThanEqual(member, dayStart)) {
+            if (session.getEndedAt() == null) {
+                used += session.getMinutes();
+            } else {
+                long seconds = Math.max(0, Duration.between(session.getStartedAt(), session.getEndedAt()).getSeconds());
+                used += (int) Math.min(session.getMinutes(), Math.max(1, (seconds + 59) / 60));
+            }
+        }
+        return used;
     }
 
     private void replaceLimits(Family family, List<LearnMemberLimitDto> limits) {

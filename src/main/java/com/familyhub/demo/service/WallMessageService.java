@@ -34,6 +34,10 @@ public class WallMessageService {
     private final WallMessageRepository wallMessageRepository;
     private final FamilyMemberRepository familyMemberRepository;
     private final Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FamilyEventBus eventBus;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AlertDispatchService alertDispatchService;
 
     /**
      * Sends a message to the family's wall.
@@ -54,6 +58,20 @@ public class WallMessageService {
         message.setCreatedAt(Instant.now(clock));
         WallMessage saved = wallMessageRepository.save(message);
         log.info("Wall message sent, messageId={}, familyId={}", saved.getId(), family.getId());
+        if (eventBus != null) {
+            eventBus.publish(family.getId(), "messages");
+            eventBus.publish(family.getId(), "alerts");
+        }
+        if (alertDispatchService != null) {
+            String sender = from == null ? "Family Wall" : from.getName();
+            alertDispatchService.notifyParents(
+                    family,
+                    "Note from " + sender,
+                    saved.getText(),
+                    "/",
+                    "familyhub-wall-note"
+            );
+        }
         return WallMessageResponse.toDto(saved);
     }
 

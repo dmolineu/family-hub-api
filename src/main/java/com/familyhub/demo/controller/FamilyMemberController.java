@@ -118,6 +118,25 @@ public class FamilyMemberController {
                 familyMemberService.setNightTheme(family, id, request.theme()), "Night theme updated"));
     }
 
+    public record MemberNotificationsRequest(
+            @jakarta.validation.constraints.Email String email,
+            Boolean emailAlertsEnabled,
+            Boolean pushAlertsEnabled
+    ) {}
+
+    /** Updates this member's notification preferences (email address, email alerts, push alerts). */
+    @PutMapping("/{id}/notifications")
+    public ResponseEntity<ApiResponse<FamilyMemberResponse>> updateNotifications(
+            @AuthenticationPrincipal Family family,
+            @PathVariable UUID id,
+            @Valid @RequestBody MemberNotificationsRequest request
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(
+                familyMemberService.updateNotifications(
+                        family, id, request.email(), request.emailAlertsEnabled(), request.pushAlertsEnabled()),
+                "Notification preferences updated"));
+    }
+
     /** Puts a hat on this member's picture, or (null) takes it off. */
     @PutMapping("/{id}/hat")
     public ResponseEntity<ApiResponse<FamilyMemberResponse>> setHat(

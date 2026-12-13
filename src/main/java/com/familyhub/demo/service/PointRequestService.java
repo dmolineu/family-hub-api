@@ -45,6 +45,10 @@ public class PointRequestService {
     private final ChoreActivityLog choreActivityLog;
     private final ParentPinService parentPinService;
     private final Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FamilyEventBus eventBus;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AlertDispatchService alertDispatchService;
 
     /** Waiting point requests, oldest first; needs no PIN so kids can see what they asked for. */
     public List<PointRequestResponse> listPending(Family family) {
@@ -89,6 +93,19 @@ public class PointRequestService {
 
         log.info("Point request submitted, requestId={}, familyId={}, memberId={}, points={}",
                 saved.getId(), family.getId(), member.getId(), request.points());
+        if (eventBus != null) {
+            eventBus.publish(family.getId(), "approvals");
+            eventBus.publish(family.getId(), "alerts");
+        }
+        if (alertDispatchService != null) {
+            alertDispatchService.notifyParents(
+                    family,
+                    member.getName() + " requested " + requestedLabel,
+                    reason,
+                    "/?alerts=approvals",
+                    "familyhub-approvals"
+            );
+        }
         return PointRequestResponse.toDto(saved);
     }
 

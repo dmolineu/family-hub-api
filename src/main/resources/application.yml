@@ -71,3 +71,9 @@ mealie:
   web-url: ${MEALIE_WEB_URL:}
   api-token: ${MEALIE_API_TOKEN:}
   group-slug: ${MEALIE_GROUP_SLUG:home}
+
+# Outbound PWA Web Push (VAPID) for phone alerts. Off until public and private keys are set.
+push:
+  vapid-public-key: ${VAPID_PUBLIC_KEY:}
+  vapid-private-key: ${VAPID_PRIVATE_KEY:}
+  subject: ${VAPID_SUBJECT:mailto:familyhub@example.com}

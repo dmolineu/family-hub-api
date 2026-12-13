@@ -57,6 +57,14 @@ public class FamilyMember {
     @Email
     private String email;
 
+    /** Whether this member receives alert emails via the family SMTP inbox. */
+    @Column(name = "email_alerts_enabled", nullable = false)
+    private boolean emailAlertsEnabled = false;
+
+    /** Whether this member receives outbound Web Push alerts on subscribed devices. */
+    @Column(name = "push_alerts_enabled", nullable = false)
+    private boolean pushAlertsEnabled = true;
+
     @Column(name = "birth_month")
     private Integer birthMonth;
 

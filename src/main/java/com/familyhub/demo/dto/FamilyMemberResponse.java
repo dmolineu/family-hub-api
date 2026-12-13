@@ -22,8 +22,19 @@ public record FamilyMemberResponse(
         /** A hat worn over their picture; null for none. */
         String hat,
         /** True for a parent who can unlock with an authenticator-app code as well as their PIN. */
-        boolean hasAuthenticator
+        boolean hasAuthenticator,
+        /** Whether this member receives alert emails via SMTP. */
+        boolean emailAlertsEnabled,
+        /** Whether this member receives outbound Web Push notifications. */
+        boolean pushAlertsEnabled
 ) {
+    /** The shape before per-member alert channel toggles. */
+    public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
+                                MemberBirthday birthday, MemberRole role, boolean hasPin, String theme,
+                                String nightTheme, String hat, boolean hasAuthenticator) {
+        this(id, name, color, email, avatarUrl, birthday, role, hasPin, theme, nightTheme, hat,
+                hasAuthenticator, false, true);
+    }
     /** The shape before authenticator apps. */
     public FamilyMemberResponse(UUID id, String name, FamilyColor color, String email, String avatarUrl,
                                 MemberBirthday birthday, MemberRole role, boolean hasPin, String theme,
@@ -75,7 +86,9 @@ public record FamilyMemberResponse(
                 familyMember.getTheme(),
                 familyMember.getNightTheme(),
                 familyMember.getHat(),
-                familyMember.hasAuthenticator()
+                familyMember.hasAuthenticator(),
+                familyMember.isEmailAlertsEnabled(),
+                familyMember.isPushAlertsEnabled()
         );
     }
 }

@@ -161,6 +161,28 @@ public class FamilyMemberService {
         return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
     }
 
+    /** Updates this member's alert delivery channels (email address, email alerts toggle, push toggle). */
+    @Transactional
+    public FamilyMemberResponse updateNotifications(Family family, UUID familyMemberId,
+                                                    String email, Boolean emailAlertsEnabled,
+                                                    Boolean pushAlertsEnabled) {
+        FamilyMember member = findById(familyMemberId);
+        if (!isMemberOfFamily(family, member)) {
+            throw new AccessDeniedException("Unauthorized");
+        }
+        if (email != null) {
+            String trimmed = email.trim();
+            member.setEmail(trimmed.isEmpty() ? null : trimmed);
+        }
+        if (emailAlertsEnabled != null) {
+            member.setEmailAlertsEnabled(emailAlertsEnabled);
+        }
+        if (pushAlertsEnabled != null) {
+            member.setPushAlertsEnabled(pushAlertsEnabled);
+        }
+        return FamilyMemberMapper.toDto(familyMemberRepository.save(member));
+    }
+
     /** A theme trimmed to null when blank, checked to be a look or one of the family's packs. */
     private String checkedTheme(Family family, String theme) {
         String trimmed = theme == null || theme.isBlank() ? null : theme.trim();

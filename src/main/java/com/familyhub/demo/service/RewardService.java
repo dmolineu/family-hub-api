@@ -56,6 +56,10 @@ public class RewardService {
     private final ChoreActivityLog choreActivityLog;
     private final ParentPinService parentPinService;
     private final Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FamilyEventBus eventBus;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AlertDispatchService alertDispatchService;
 
     /** What is on offer and which asks are waiting; needs no PIN. */
     public RewardShopResponse shop(Family family) {
@@ -161,7 +165,22 @@ public class RewardService {
         redemption.setMember(member);
         redemption.setStatus(RedemptionStatus.PENDING);
         redemption.setRequestedAt(Instant.now(clock));
-        return RedemptionResponse.toDto(redemptionRepository.save(redemption));
+        RedemptionResponse response = RedemptionResponse.toDto(redemptionRepository.save(redemption));
+        if (eventBus != null) {
+            eventBus.publish(family.getId(), "rewards");
+            eventBus.publish(family.getId(), "approvals");
+            eventBus.publish(family.getId(), "alerts");
+        }
+        if (alertDispatchService != null) {
+            alertDispatchService.notifyParents(
+                    family,
+                    member.getName() + " asked for " + reward.getTitle(),
+                    reward.getPoints() + " stars — tap to approve or decline",
+                    "/?alerts=approvals",
+                    "familyhub-approvals"
+            );
+        }
+        return response;
     }
 
     /**

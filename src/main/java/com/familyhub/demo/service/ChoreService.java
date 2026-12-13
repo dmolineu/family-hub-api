@@ -70,6 +70,10 @@ public class ChoreService {
     private final ChoreActivityLog choreActivityLog;
     private final ParentPinService parentPinService;
     private final Clock clock;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private FamilyEventBus eventBus;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AlertDispatchService alertDispatchService;
 
     public ChoreBoardResponse getBoard(Family family) {
         LocalDate today = familyLocalToday(family);
@@ -262,6 +266,22 @@ public class ChoreService {
             );
             choreActivityLog.record(family, template, credited, ChoreActivityKind.COMPLETED,
                     pointsAwarded == null ? 0 : pointsAwarded, null, null, period.periodStartDate());
+            if (eventBus != null) {
+                eventBus.publish(family.getId(), "chores");
+                if (needsApproval) {
+                    eventBus.publish(family.getId(), "approvals");
+                }
+                eventBus.publish(family.getId(), "alerts");
+            }
+            if (needsApproval && alertDispatchService != null) {
+                alertDispatchService.notifyParents(
+                        family,
+                        credited.getName() + " finished a chore",
+                        template.getTitle() + " is waiting for parent approval",
+                        "/?alerts=approvals",
+                        "familyhub-approvals"
+                );
+            }
             return toCurrentPeriodStateResponse(template, period, saved);
         } catch (DataIntegrityViolationException ex) {
             ChorePeriodCompletion concurrentCompletion = chorePeriodCompletionRepository

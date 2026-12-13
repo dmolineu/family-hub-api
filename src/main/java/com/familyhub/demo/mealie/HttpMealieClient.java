@@ -408,7 +408,8 @@ public class HttpMealieClient implements MealieClient {
                 hasRecipe ? firstText(recipe, "slug") : null,
                 hasRecipe ? firstText(recipe, "name") : null,
                 hasRecipe && hasText(recipe.path("image")),
-                item.path("recipeScale").asDouble(1.0));
+                item.path("recipeScale").asDouble(1.0),
+                hasRecipe ? recipe.path("recipeServings").asDouble(0.0) : 0.0);
     }
 
     private MealieShoppingItem parseShoppingItem(JsonNode item, String fallbackListId) {

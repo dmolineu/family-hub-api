@@ -450,7 +450,8 @@ public class MealieService {
                 false,
                 r.updatedAt() != null ? r.updatedAt() : LocalDateTime.now(),
                 r.slug(),
-                r.onHandIngredients() == null ? List.of() : r.onHandIngredients());
+                r.onHandIngredients() == null ? List.of() : r.onHandIngredients(),
+                r.servings() > 0 ? r.servings() : null);
     }
 
     private MealBoardResponse buildBoard(LocalDate weekStartDate, List<MealieMealPlan> entries) {
@@ -508,7 +509,8 @@ public class MealieService {
                 image,
                 mp.text(),
                 mp.recipeSlug(),
-                hasRecipe && mp.recipeScale() > 0 ? mp.recipeScale() : null);
+                hasRecipe && mp.recipeScale() > 0 ? mp.recipeScale() : null,
+                hasRecipe && mp.recipeServings() > 0 ? mp.recipeServings() : null);
     }
 
     private void copyEntriesToSlot(List<MealieMealPlan> srcEntries, LocalDate dstDate, MealType dstMealType,

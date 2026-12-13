@@ -28,5 +28,7 @@ public enum ChoreActivityKind {
     /** A parent approved a kid's point request; carries the points awarded (positive). */
     POINTS_APPROVED,
     /** A parent declined a kid's point request; no points change. */
-    POINTS_DECLINED
+    POINTS_DECLINED,
+    /** Learn time bought when a parent made Learn cost points; carries the points spent (negative). */
+    LEARN
 }

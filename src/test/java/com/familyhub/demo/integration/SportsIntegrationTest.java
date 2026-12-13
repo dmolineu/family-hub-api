@@ -25,6 +25,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.reset;
@@ -254,6 +257,40 @@ class SportsIntegrationTest {
         }
         mockMvc.perform(get("/api/sports/live").header("Authorization", "Bearer " + f.token()))
                 .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    void aNewTeamsFirstSyncReadsTheSeasonSoFarAndLaterSyncsOnlyAWeek() throws Exception {
+        Registered f = register();
+        follow(f, "135");
+        LocalDate today = LocalDate.now(ZoneId.of("America/Los_Angeles"));
+        verify(mlb).schedule(eq(SportsLeague.MLB), eq("135"), eq(today.minusDays(120)), any());
+
+        // The daily pass syncs every family's teams (other tests' too), so at least once.
+        livePoller.syncAll();
+        verify(mlb, atLeastOnce()).schedule(eq(SportsLeague.MLB), eq("135"), eq(today.minusDays(7)), any());
+    }
+
+    @Test
+    void aTeamsGamesAreListedForTheSportsPageEvenWhenHiddenFromTheCalendar() throws Exception {
+        Registered f = register();
+        String teamId = follow(f, "135");
+        mockMvc.perform(patch("/api/sports/teams/{id}", teamId).header("Authorization", "Bearer " + f.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"showOnCalendar\": false}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/sports/teams/{id}/games", teamId).header("Authorization", "Bearer " + f.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(2)))
+                // Earliest first.
+                .andExpect(jsonPath("$.data[0].providerGameId").value("g-live"))
+                .andExpect(jsonPath("$.data[1].providerGameId").value("g-tomorrow"))
+                .andExpect(jsonPath("$.data[1].followedTeamIds[0]").value(teamId));
+
+        Registered other = register();
+        mockMvc.perform(get("/api/sports/teams/{id}/games", teamId).header("Authorization", "Bearer " + other.token()))
+                .andExpect(status().isNotFound());
     }
 
     @Test

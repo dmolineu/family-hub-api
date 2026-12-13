@@ -82,6 +82,25 @@ public class SportsGameService {
     }
 
     /**
+     * Every cached game of one followed team, earliest first, for the Sports page: played
+     * games stay in the cache, so this is the season's results so far and its schedule.
+     * Shown whether or not the team is on the calendar.
+     *
+     * @throws ResourceNotFoundException for a team this family does not follow (404)
+     */
+    public List<SportsGameResponse> teamGames(Family family, UUID followedTeamId) {
+        List<FollowedTeam> teams = followedTeamRepository.findByFamilyOrderByCreatedAtAsc(family);
+        FollowedTeam team = teams.stream().filter(t -> t.getId().equals(followedTeamId)).findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Followed team", followedTeamId));
+        return sportsGameRepository.findByFamilyAndLeague(family, team.getLeague()).stream()
+                .filter(game -> team.getProviderTeamId().equals(game.getHomeTeamId())
+                        || team.getProviderTeamId().equals(game.getAwayTeamId()))
+                .sorted(Comparator.comparing(SportsGame::getStartAt))
+                .map(game -> toDto(game, teams))
+                .toList();
+    }
+
+    /**
      * The panel's details for one game, read from its provider at most once a minute.
      *
      * @throws ResourceNotFoundException for a game not in this family's cache, or none available (404)

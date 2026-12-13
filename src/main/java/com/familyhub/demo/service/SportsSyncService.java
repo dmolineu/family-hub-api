@@ -122,8 +122,10 @@ public class SportsSyncService {
         ZoneId zone = ZoneId.of(FamilyTimezoneResolver.resolveStoredTimezoneOrDefault(team.getFamily().getTimezone()));
         LocalDate today = LocalDate.now(clock.withZone(zone));
         Instant now = Instant.now(clock);
+        int daysBehind = team.getLastSyncedAt() == null
+                ? properties.getFirstSyncDaysBehind() : properties.getScheduleDaysBehind();
         List<ProviderGame> games = provider.schedule(team.getLeague(), team.getProviderTeamId(),
-                today.minusDays(properties.getScheduleDaysBehind()), today.plusDays(properties.getScheduleDaysAhead()));
+                today.minusDays(daysBehind), today.plusDays(properties.getScheduleDaysAhead()));
         for (ProviderGame game : games) {
             SportsGame cached = sportsGameRepository
                     .findByFamilyAndLeagueAndProviderGameId(team.getFamily(), team.getLeague(), game.id())

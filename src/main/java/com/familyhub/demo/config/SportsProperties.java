@@ -47,6 +47,12 @@ public class SportsProperties {
     private Duration readTimeout = Duration.ofSeconds(10);
     /** Schedules are kept from this many days back to {@link #scheduleDaysAhead} ahead. */
     private int scheduleDaysBehind = 7;
+    /**
+     * A newly followed team's first sync reaches this far back, so the Sports page has the
+     * season's results from day one; later syncs need only {@link #scheduleDaysBehind}, as
+     * played games stay in the cache. One request per team, once.
+     */
+    private int firstSyncDaysBehind = 120;
     private int scheduleDaysAhead = 365;
     /** A game counts as live from this long before its start... */
     private Duration liveWindowBefore = Duration.ofMinutes(15);

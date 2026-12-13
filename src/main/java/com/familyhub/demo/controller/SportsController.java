@@ -91,6 +91,15 @@ public class SportsController {
         return ResponseEntity.noContent().build();
     }
 
+    /** One followed team's games, earliest first, for the Sports page. */
+    @GetMapping("/teams/{id}/games")
+    public ResponseEntity<ApiResponse<List<SportsGameResponse>>> teamGames(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Family family
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(gameService.teamGames(family, id), ""));
+    }
+
     /** Games on the given days (family time zone), for the calendar. */
     @GetMapping("/games")
     public ResponseEntity<ApiResponse<List<SportsGameResponse>>> games(

@@ -30,5 +30,7 @@ public enum ChoreActivityKind {
     /** A parent declined a kid's point request; no points change. */
     POINTS_DECLINED,
     /** Learn time bought when a parent made Learn cost points; carries the points spent (negative). */
-    LEARN
+    LEARN,
+    /** Points for finishing a flashcard deck's due cards (once a day per deck); positive, no chore. */
+    FLASHCARDS
 }

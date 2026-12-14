@@ -70,6 +70,7 @@ public class LearnService {
     private final RewardRedemptionRepository rewardRedemptionRepository;
     private final ChoreActivityLog choreActivityLog;
     private final ParentPinService parentPinService;
+    private final FlashcardService flashcardService;
     private final Clock clock;
 
     /** The family's settings, or the defaults when a parent never changed them. */
@@ -247,10 +248,11 @@ public class LearnService {
     /**
      * Minutes used since the day began: a session stopped early counts the minutes it ran,
      * rounded up (never more than it was started for); one still running or run to its end
-     * counts all of its minutes.
+     * counts all of its minutes. Flashcard time counts too (user, 2026-12-13), each answer
+     * at most a minute.
      */
     private int usedMinutes(FamilyMember member, Instant dayStart, Instant now) {
-        int used = 0;
+        int used = flashcardService.minutesSince(member.getId(), dayStart);
         for (LearnSession session : sessionRepository.findByMemberAndStartedAtGreaterThanEqual(member, dayStart)) {
             if (session.getEndedAt() == null) {
                 used += session.getMinutes();

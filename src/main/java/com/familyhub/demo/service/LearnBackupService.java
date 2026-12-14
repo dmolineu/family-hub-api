@@ -173,16 +173,22 @@ public class LearnBackupService {
         learnSettingsRepository.findById(family.getId()).ifPresent(learnSettingsRepository::delete);
     }
 
+    /** What a restore wrote back, for the confirmation the family sees. */
+    public record RestoreCounts(int sites, int decks, int cards) {
+        static final RestoreCounts NONE = new RestoreCounts(0, 0, 0);
+    }
+
     /**
      * Writes a validated Learn section back. A file without one (from before Learn was
      * backed up) leaves Learn empty, as with every other section.
      *
      * @param members the restored members by their ref in the file
+     * @return how many sites, decks and cards were written
      */
     @Transactional
-    public void restore(LearnBackup learn, Family family, Map<String, FamilyMember> members) {
+    public RestoreCounts restore(LearnBackup learn, Family family, Map<String, FamilyMember> members) {
         if (learn == null) {
-            return;
+            return RestoreCounts.NONE;
         }
         if (learn.settings() != null) {
             LearnBackup.Settings s = learn.settings();
@@ -222,10 +228,13 @@ public class LearnBackupService {
             learnSiteRepository.save(site);
         }
         List<LearnBackup.Deck> decks = orEmpty(learn.decks());
+        int cards = 0;
         for (int i = 0; i < decks.size(); i++) {
             // Decks list oldest first; a millisecond apart keeps the file's order.
             restoreDeck(decks.get(i), family, members, now.plusMillis(i));
+            cards += decks.get(i).cards().size();
         }
+        return new RestoreCounts(sites.size(), decks.size(), cards);
     }
 
     private void restoreDeck(LearnBackup.Deck d, Family family, Map<String, FamilyMember> members, Instant createdAt) {

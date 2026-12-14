@@ -151,7 +151,7 @@ public class BackupRestoreService {
         restoreGameSettings(document.gameSettings(), family);
         restoreGameScores(document.gameScores(), family, members);
         restoreWeatherPlaces(document.weatherPlaces(), family);
-        learnBackupService.restore(document.learn(), family, members);
+        LearnBackupService.RestoreCounts learn = learnBackupService.restore(document.learn(), family, members);
 
         return new RestoreSummary(
                 document.members().size(),
@@ -165,7 +165,10 @@ public class BackupRestoreService {
                 rewards,
                 followedTeams,
                 document.events().size(),
-                birthdayContacts
+                birthdayContacts,
+                learn.sites(),
+                learn.decks(),
+                learn.cards()
         );
     }
 

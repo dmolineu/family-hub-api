@@ -117,7 +117,10 @@ class LearnBackupIntegrationTest {
         // ----- restore, then the second export holds the same Learn section -----
         mockMvc.perform(post("/api/backup/restore").header("Authorization", auth(f))
                         .contentType(MediaType.APPLICATION_JSON).content(backup))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.learnSites").value(2))
+                .andExpect(jsonPath("$.data.flashcardDecks").value(2))
+                .andExpect(jsonPath("$.data.flashcardCards").value(3));
         String again = mockMvc.perform(get("/api/backup").header("Authorization", auth(f)))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -145,7 +148,10 @@ class LearnBackupIntegrationTest {
 
         mockMvc.perform(post("/api/backup/restore").header("Authorization", auth(f))
                         .contentType(MediaType.APPLICATION_JSON).content(minimalFile("Old File Learn Family", "")))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.learnSites").value(0))
+                .andExpect(jsonPath("$.data.flashcardDecks").value(0))
+                .andExpect(jsonPath("$.data.flashcardCards").value(0));
 
         mockMvc.perform(get("/api/backup").header("Authorization", auth(f)))
                 .andExpect(status().isOk())

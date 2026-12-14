@@ -84,9 +84,20 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # One publish at a time, in the order they reach this job; a newer push waits
+    # instead of racing. The tip check below decides who may move `latest`.
+    concurrency:
+      group: publish-docker-main
+      cancel-in-progress: false
 
     steps:
       - uses: actions/checkout@v4
+
+      # A slower run of an older commit must not replace newer code as `latest`
+      # (2026-12-13: an older web build did). Only main's current tip moves it.
+      - name: Is this commit still the tip of main?
+        id: tip
+        run: echo "is_tip=$(scripts/is-main-tip.sh "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
 
       # arm64 for the Raspberry Pi, amd64 for a server; the Maven output is
       # architecture-independent so only the base layers differ.
@@ -109,7 +120,7 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ steps.tip.outputs.is_tip == 'true' }}
             type=sha,prefix=
 
       # Build the amd64 variant locally first and inspect it: no secret files, no

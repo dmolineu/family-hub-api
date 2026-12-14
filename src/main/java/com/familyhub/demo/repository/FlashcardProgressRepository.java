@@ -12,6 +12,9 @@ import java.util.UUID;
 public interface FlashcardProgressRepository extends JpaRepository<FlashcardProgress, UUID> {
     Optional<FlashcardProgress> findByCardIdAndMemberId(UUID cardId, UUID memberId);
 
+    /** Every member's progress in a deck, for the backup. */
+    List<FlashcardProgress> findByDeckId(UUID deckId);
+
     /** Cards due by a moment, soonest first. */
     List<FlashcardProgress> findByMemberIdAndDeckIdAndDueAtLessThanEqualOrderByDueAtAsc(
             UUID memberId, UUID deckId, Instant dueBy);

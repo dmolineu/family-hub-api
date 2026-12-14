@@ -73,6 +73,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Replaces a family's data from a backup document in one transaction: the file is checked
@@ -103,11 +104,14 @@ public class BackupRestoreService {
     private final GameSettingsRepository gameSettingsRepository;
     private final GameBestScoreRepository gameBestScoreRepository;
     private final WeatherPlaceRepository weatherPlaceRepository;
+    private final LearnBackupService learnBackupService;
     private final EntityManager entityManager;
 
     @Transactional
     public RestoreSummary restore(BackupDocument document, Family principal) {
         validate(document);
+        learnBackupService.validate(document.learn(),
+                document.members().stream().map(MemberBackup::ref).collect(Collectors.toSet()));
         Family family = managedFamily(principal.getId());
 
         family.setName(document.family().name().trim());
@@ -147,6 +151,7 @@ public class BackupRestoreService {
         restoreGameSettings(document.gameSettings(), family);
         restoreGameScores(document.gameScores(), family, members);
         restoreWeatherPlaces(document.weatherPlaces(), family);
+        learnBackupService.restore(document.learn(), family, members);
 
         return new RestoreSummary(
                 document.members().size(),
@@ -331,6 +336,7 @@ public class BackupRestoreService {
         gameBestScoreRepository.deleteByFamily(family);
         gameSettingsRepository.findById(family.getId()).ifPresent(gameSettingsRepository::delete);
         weatherPlaceRepository.deleteByFamilyId(family.getId());
+        learnBackupService.deleteAll(family);
         choreActivityRepository.deleteByFamily(family);
         chorePeriodCompletionRepository.deleteByFamily(family);
         choreTemplateRepository.deleteByFamily(family);

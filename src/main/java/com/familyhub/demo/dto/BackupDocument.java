@@ -59,9 +59,23 @@ public record BackupDocument(
         /** Best game scores per member; absent in older backups. */
         @Valid List<GameScoreBackup> gameScores,
         /** Saved places on the Weather screen; absent in older backups. */
-        @Valid List<WeatherPlaceBackup> weatherPlaces
+        @Valid List<WeatherPlaceBackup> weatherPlaces,
+        /** Learn and its flashcards; absent in backups taken before them, which restore as none. */
+        @Valid LearnBackup learn
 ) {
     public static final int CURRENT_VERSION = 1;
+
+    /** The shape before Learn and flashcards were backed up. */
+    public BackupDocument(Integer version, Instant exportedAt, FamilyBackup family, List<MemberBackup> members,
+                          List<ChoreBackup> chores, ListsBackup lists, List<RecipeBackup> recipes,
+                          List<MealSlotBackup> meals, List<EventBackup> events, List<ThemePackBackup> themePacks,
+                          List<ActivityBackup> activity, List<AvatarPackBackup> avatarPacks,
+                          List<RewardBackup> rewards, List<FollowedTeamBackup> followedTeams,
+                          List<BirthdayContactBackup> birthdayContacts, GameSettingsBackup gameSettings,
+                          List<GameScoreBackup> gameScores, List<WeatherPlaceBackup> weatherPlaces) {
+        this(version, exportedAt, family, members, chores, lists, recipes, meals, events, themePacks, activity,
+                avatarPacks, rewards, followedTeams, birthdayContacts, gameSettings, gameScores, weatherPlaces, null);
+    }
 
     /** The shape before game settings, game scores and saved weather places were backed up. */
     public BackupDocument(Integer version, Instant exportedAt, FamilyBackup family, List<MemberBackup> members,
@@ -71,7 +85,7 @@ public record BackupDocument(
                           List<RewardBackup> rewards, List<FollowedTeamBackup> followedTeams,
                           List<BirthdayContactBackup> birthdayContacts) {
         this(version, exportedAt, family, members, chores, lists, recipes, meals, events, themePacks, activity,
-                avatarPacks, rewards, followedTeams, birthdayContacts, null, null, null);
+                avatarPacks, rewards, followedTeams, birthdayContacts, null, null, (List<WeatherPlaceBackup>) null);
     }
 
     /** The shape before the chore log existed. */

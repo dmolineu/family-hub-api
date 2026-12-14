@@ -78,6 +78,7 @@ public class BackupExportService {
     private final GameSettingsRepository gameSettingsRepository;
     private final GameBestScoreRepository gameBestScoreRepository;
     private final WeatherPlaceRepository weatherPlaceRepository;
+    private final LearnBackupService learnBackupService;
     private final Clock clock;
 
     public BackupDocument export(Family principal) {
@@ -111,7 +112,8 @@ public class BackupExportService {
                 birthdayContactService.exportAll(family),
                 gameSettings(family),
                 gameScores(family),
-                weatherPlaces(family)
+                weatherPlaces(family),
+                learnBackupService.exportAll(family, memberRefs(family))
         );
     }
 

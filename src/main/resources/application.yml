@@ -66,6 +66,13 @@ inbox:
   reader-url: ${INBOX_READER_URL:}
 
 
+# Movie Night: the family's Plex server. Off until both are set. The token must be a
+# managed (family) user's, never the owner's, so only libraries shared with the family
+# show. Plex refuses cleartext from other hosts: use its https plex.direct address.
+plex:
+  url: ${PLEX_URL:}
+  token: ${PLEX_TOKEN:}
+
 # The family's Mealie recipe box. Off until all three are set. The token belongs to a
 # Mealie "wall" user (no admin rights) and stays on this server: browsers only get web-url.
 mealie:

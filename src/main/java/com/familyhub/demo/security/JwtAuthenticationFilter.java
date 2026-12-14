@@ -9,8 +9,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -20,17 +20,34 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.UUID;
 
+/**
+ * Signs requests in from a family JWT or an opaque device token (`fh_dev_...`).
+ * Automation device tokens (homelab scripts) count only on the extension API.
+ */
 @Component
-@RequiredArgsConstructor
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static final String JWT_ERROR_ATTRIBUTE = "jwt-error";
     private static final String AUTHORIZATION_HEADER = "Authorization";
+    /** The only paths an AUTOMATION device token may call (user, 2026-12-13). */
+    static final String EXTENSION_API_PREFIX = "/api/ext/";
 
     private final JwtService jwtService;
     private final FamilyService familyService;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private DeviceTokenService deviceTokenService;
+    // Absent in @WebMvcTest slices, which don't load the device-token service.
+    private final ObjectProvider<DeviceTokenService> deviceTokenService;
+
+    /**
+     * @param jwtService          validates family JWTs
+     * @param familyService       loads the JWT's family
+     * @param deviceTokenService  validates device tokens, when the service is present
+     */
+    public JwtAuthenticationFilter(JwtService jwtService, FamilyService familyService,
+                                   ObjectProvider<DeviceTokenService> deviceTokenService) {
+        this.jwtService = jwtService;
+        this.familyService = familyService;
+        this.deviceTokenService = deviceTokenService;
+    }
 
 
     @Override
@@ -41,12 +58,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // Attempt authentication
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            if (token.startsWith(DeviceTokenService.TOKEN_PREFIX) && deviceTokenService != null) {
-                deviceTokenService.authenticate(token).ifPresent(family -> {
-                    UsernamePasswordAuthenticationToken auth =
-                            new UsernamePasswordAuthenticationToken(family, null, family.getAuthorities());
-                    SecurityContextHolder.getContext().setAuthentication(auth);
-                });
+            DeviceTokenService devices = deviceTokenService.getIfAvailable();
+            if (token.startsWith(DeviceTokenService.TOKEN_PREFIX) && devices != null) {
+                devices.authenticate(token)
+                        .filter(device -> mayCall(device.getDeviceType(), request))
+                        .ifPresent(device -> {
+                            Family family = device.getFamily();
+                            UsernamePasswordAuthenticationToken auth =
+                                    new UsernamePasswordAuthenticationToken(family, null, family.getAuthorities());
+                            auth.setDetails(device);
+                            SecurityContextHolder.getContext().setAuthentication(auth);
+                        });
             } else {
                 try {
                     // 1.) validate
@@ -72,6 +94,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    /** Automation tokens stay on the extension API; wall and phone tokens go anywhere. */
+    private static boolean mayCall(String deviceType, HttpServletRequest request) {
+        if (!DeviceTokenService.AUTOMATION.equals(deviceType)) {
+            return true;
+        }
+        boolean allowed = request.getRequestURI().startsWith(EXTENSION_API_PREFIX);
+        if (!allowed) {
+            log.info("Automation token refused outside the extension API: {}", request.getRequestURI());
+        }
+        return allowed;
     }
 
     private String resolveToken(HttpServletRequest request) {

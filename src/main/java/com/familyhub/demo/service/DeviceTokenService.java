@@ -92,9 +92,17 @@ public class DeviceTokenService {
         }
     }
 
-    /** Authenticates an opaque `fh_dev_...` token; returns the owning Family if active. */
+    /** Device type of homelab scripts: they may call only the extension API (`/api/ext/**`). */
+    public static final String AUTOMATION = "AUTOMATION";
+
+    /**
+     * Authenticates an opaque `fh_dev_...` token.
+     *
+     * @param rawToken the bearer token as sent
+     * @return the active device (with its family and type), or empty if unknown or revoked
+     */
     @Transactional
-    public Optional<Family> authenticate(String rawToken) {
+    public Optional<DeviceToken> authenticate(String rawToken) {
         if (rawToken == null || !rawToken.startsWith(TOKEN_PREFIX)) {
             return Optional.empty();
         }
@@ -108,7 +116,7 @@ public class DeviceTokenService {
             device.setLastUsedAt(now);
             deviceTokenRepository.save(device);
         }
-        return Optional.of(device.getFamily());
+        return Optional.of(device);
     }
 
     /** Public: starts a 10-minute TV-style pairing session for a fresh wall screen. */

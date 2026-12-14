@@ -111,6 +111,34 @@ class DeviceTokensAndObservatoryIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /**
+     * Automation tokens (homelab scripts) reach only the extension API: a leaked pool-pump
+     * script token must not read the family or delete photos (user, 2026-12-13).
+     */
+    @Test
+    void automationTokenOnlyReachesTheExtensionApi() throws Exception {
+        String parentJwt = registerToken();
+        String issued = mockMvc.perform(post("/api/devices")
+                        .header("Authorization", "Bearer " + parentJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Pool script\", \"deviceType\": \"AUTOMATION\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String automationToken = JsonPath.read(issued, "$.data.token");
+
+        mockMvc.perform(get("/api/family")
+                        .header("Authorization", "Bearer " + automationToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/photos")
+                        .header("Authorization", "Bearer " + automationToken))
+                .andExpect(status().isUnauthorized());
+
+        int extStatus = mockMvc.perform(get("/api/ext/ping")
+                        .header("Authorization", "Bearer " + automationToken))
+                .andReturn().getResponse().getStatus();
+        assertThat(extStatus).isNotEqualTo(401);
+    }
+
     @Test
     void observatoryConfigDefaultsToDisabledWhenUnset() throws Exception {
         String jwt = registerToken();

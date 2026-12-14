@@ -66,6 +66,15 @@ inbox:
   reader-url: ${INBOX_READER_URL:}
 
 
+# Auto-Draft Week: proposes dinners from the Mealie recipes. "claude" asks the Claude
+# gateway (the inbox's reader, signed in to the family's subscription); "ollama" asks a
+# local model instead. Off until the chosen one has an address.
+autodraft:
+  provider: ${AUTODRAFT_PROVIDER:claude}
+  gateway-url: ${AUTODRAFT_GATEWAY_URL:${INBOX_READER_URL:}}
+  ollama-url: ${AUTODRAFT_OLLAMA_URL:}
+  ollama-model: ${AUTODRAFT_OLLAMA_MODEL:}
+
 # Movie Night: the family's Plex server. Off until both are set. The token must be a
 # managed (family) user's, never the owner's, so only libraries shared with the family
 # show. Plex refuses cleartext from other hosts: use its https plex.direct address.

@@ -41,7 +41,11 @@ class GameScoreServiceTest {
             "slide-merge",
             "pupduku",
             "tag-team-dash",
-            "treasure-drop"
+            "treasure-drop",
+            "castle-keep",
+            "rainbow-bridge",
+            "pancake-rush",
+            "garden-grow"
     })
     void acceptsEveryScoredHubGame(String game) {
         Family family = new Family();

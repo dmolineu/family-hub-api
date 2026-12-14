@@ -34,7 +34,9 @@ import java.util.UUID;
 public class GameScoreService {
     /** The app's games that keep a score; the others have nothing to rank. */
     static final Set<String> SCORED_GAMES = Set.of("fruit-chop", "mole-bop", "brick-breaker", "bubble-pop",
-            "slide-merge", "pupduku", "tag-team-dash", "treasure-drop");
+            "slide-merge", "pupduku", "tag-team-dash", "treasure-drop",
+            // The co-op hero games (web 2026-12-14): one team score, kept under the session's member.
+            "castle-keep", "rainbow-bridge", "pancake-rush", "garden-grow");
     /**
      * How long after a session ends its score still counts: the app sends the last round's
      * score as the game closes, which can be just after the time runs out.

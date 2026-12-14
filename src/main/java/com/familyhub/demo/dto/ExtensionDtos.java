@@ -14,10 +14,25 @@ public final class ExtensionDtos {
     /**
      * One tile a script sends.
      *
-     * @param ttlSeconds how long it shows without a fresh push; null means 15 minutes
+     * @param ttlSeconds     how long it shows without a fresh push; null means 15 minutes
+     * @param defaultVisible false keeps it off the wall until a parent picks it in Settings; null means shown
      */
     public record WidgetRequest(String key, String title, String value, String detail, String icon, String tone,
-                                Integer ttlSeconds) {
+                                Integer ttlSeconds, Boolean defaultVisible) {
+        /** The shape before tiles could start hidden. */
+        public WidgetRequest(String key, String title, String value, String detail, String icon, String tone,
+                             Integer ttlSeconds) {
+            this(key, title, value, detail, icon, tone, ttlSeconds, null);
+        }
+    }
+
+    /** A tile as Settings lists it, with whether the wall shows it. */
+    public record TileResponse(String source, String key, String title, String value, String icon,
+                               boolean visible) {
+    }
+
+    /** A parent's show/hide choice for one tile. */
+    public record TileChoiceRequest(Boolean visible) {
     }
 
     /** A source's full set of tiles; it replaces whatever that source sent before. */

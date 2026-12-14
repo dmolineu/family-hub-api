@@ -3,14 +3,17 @@ package com.familyhub.demo.service;
 import com.familyhub.demo.dto.ExtensionDtos.FeedResponse;
 import com.familyhub.demo.dto.ExtensionDtos.NoticeRequest;
 import com.familyhub.demo.dto.ExtensionDtos.NoticeResponse;
+import com.familyhub.demo.dto.ExtensionDtos.TileResponse;
 import com.familyhub.demo.dto.ExtensionDtos.WidgetRequest;
 import com.familyhub.demo.dto.ExtensionDtos.WidgetResponse;
 import com.familyhub.demo.dto.ExtensionDtos.WidgetsRequest;
 import com.familyhub.demo.exception.BadRequestException;
 import com.familyhub.demo.model.ExtNotice;
 import com.familyhub.demo.model.ExtWidget;
+import com.familyhub.demo.model.ExtWidgetChoice;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.repository.ExtNoticeRepository;
+import com.familyhub.demo.repository.ExtWidgetChoiceRepository;
 import com.familyhub.demo.repository.ExtWidgetRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,7 +23,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 
 /**
@@ -51,6 +56,8 @@ public class ExtensionService {
 
     private final ExtWidgetRepository widgetRepository;
     private final ExtNoticeRepository noticeRepository;
+    private final ExtWidgetChoiceRepository choiceRepository;
+    private final ParentPinService parentPinService;
     private final AlertDispatchService alertDispatchService;
     private final FamilyEventBus eventBus;
     private final Clock clock;
@@ -58,14 +65,19 @@ public class ExtensionService {
     /**
      * @param widgetRepository     stored tiles
      * @param noticeRepository     stored notices
+     * @param choiceRepository     parents' show/hide choices per tile
+     * @param parentPinService     checks the parent unlock for a choice
      * @param alertDispatchService pushes high notices to parents
      * @param eventBus             tells open walls to refetch
      * @param clock                decides what has expired
      */
     public ExtensionService(ExtWidgetRepository widgetRepository, ExtNoticeRepository noticeRepository,
+                            ExtWidgetChoiceRepository choiceRepository, ParentPinService parentPinService,
                             AlertDispatchService alertDispatchService, FamilyEventBus eventBus, Clock clock) {
         this.widgetRepository = widgetRepository;
         this.noticeRepository = noticeRepository;
+        this.choiceRepository = choiceRepository;
+        this.parentPinService = parentPinService;
         this.alertDispatchService = alertDispatchService;
         this.eventBus = eventBus;
         this.clock = clock;
@@ -163,16 +175,66 @@ public class ExtensionService {
                 });
     }
 
-    /** What the wall shows now: unexpired tiles and notices. */
+    /** What the wall shows now: unexpired tiles a parent hasn't hidden, and notices. */
     public FeedResponse feed(Family family) {
         Instant now = Instant.now(clock);
+        Map<String, Boolean> choices = choices(family);
         List<WidgetResponse> widgets = widgetRepository
                 .findByFamilyIdAndExpiresAtAfterOrderBySourceAscSortOrderAsc(family.getId(), now)
-                .stream().map(WidgetResponse::of).toList();
+                .stream().filter(w -> visible(w, choices)).map(WidgetResponse::of).toList();
         List<NoticeResponse> notices = noticeRepository
                 .findByFamilyIdAndExpiresAtAfterOrderByCreatedAtDesc(family.getId(), now)
                 .stream().map(NoticeResponse::of).toList();
         return new FeedResponse(widgets, notices);
+    }
+
+    /** Every tile showing now or hidden by choice, for the parent's picker in Settings. */
+    public List<TileResponse> tiles(Family family) {
+        Map<String, Boolean> choices = choices(family);
+        return widgetRepository
+                .findByFamilyIdAndExpiresAtAfterOrderBySourceAscSortOrderAsc(family.getId(), Instant.now(clock))
+                .stream()
+                .map(w -> new TileResponse(w.getSource(), w.getWidgetKey(), w.getTitle(), w.getValue(), w.getIcon(),
+                        visible(w, choices)))
+                .toList();
+    }
+
+    /**
+     * A parent shows or hides one tile. The choice is kept even while the tile is gone
+     * (a plug offline), so it applies again when the tile comes back.
+     *
+     * @throws BadRequestException       for a bad source or key, or no choice (400)
+     * @throws org.springframework.security.access.AccessDeniedException without the parent unlock when a PIN is set (403)
+     */
+    @Transactional
+    public void chooseTile(Family family, String source, String key, Boolean visible, String parentPass) {
+        requireSlug("Source", source);
+        requireSlug("Key", key);
+        if (visible == null) {
+            throw new BadRequestException("Say whether the tile shows (visible true or false).");
+        }
+        parentPinService.requireParentPassIfConfigured(family, parentPass);
+        ExtWidgetChoice choice = choiceRepository.findByFamilyIdAndSourceAndWidgetKey(family.getId(), source, key)
+                .orElseGet(() -> {
+                    ExtWidgetChoice fresh = new ExtWidgetChoice();
+                    fresh.setFamilyId(family.getId());
+                    fresh.setSource(source);
+                    fresh.setWidgetKey(key);
+                    return fresh;
+                });
+        choice.setVisible(visible);
+        choice.setUpdatedAt(Instant.now(clock));
+        choiceRepository.save(choice);
+        eventBus.publish(family.getId(), TOPIC);
+    }
+
+    private Map<String, Boolean> choices(Family family) {
+        return choiceRepository.findByFamilyId(family.getId()).stream()
+                .collect(Collectors.toMap(c -> c.getSource() + "/" + c.getWidgetKey(), ExtWidgetChoice::isVisible));
+    }
+
+    private static boolean visible(ExtWidget w, Map<String, Boolean> choices) {
+        return choices.getOrDefault(w.getSource() + "/" + w.getWidgetKey(), w.isDefaultVisible());
     }
 
     private ExtWidget toWidget(Family family, String source, WidgetRequest w, int order, Instant now) {
@@ -200,6 +262,7 @@ public class ExtensionService {
         row.setSortOrder(order);
         row.setUpdatedAt(now);
         row.setExpiresAt(now.plus(ttl(w.ttlSeconds(), DEFAULT_WIDGET_TTL, MAX_WIDGET_TTL)));
+        row.setDefaultVisible(w.defaultVisible() == null || w.defaultVisible());
         return row;
     }
 

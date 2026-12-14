@@ -54,4 +54,8 @@ public class ExtWidget {
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
+
+    /** Whether the wall shows it before a parent has chosen; false for tiles a parent picks (smart plugs). */
+    @Column(name = "default_visible", nullable = false)
+    private boolean defaultVisible = true;
 }

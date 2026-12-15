@@ -39,8 +39,9 @@ public class ParentPassStore {
      * @param token     what the app sends in place of a PIN
      * @param memberId  the parent it stands for
      * @param expiresAt when it stops working
+     * @param fromPhone true when a trusted phone got it without a PIN; see {@link #issueForPhone}
      */
-    public record Pass(String token, UUID memberId, Instant expiresAt) {
+    public record Pass(String token, UUID memberId, Instant expiresAt, boolean fromPhone) {
     }
 
     private record Entry(UUID familyId, Pass pass) {
@@ -56,12 +57,24 @@ public class ParentPassStore {
 
     /** Issues a new pass for a parent who has just proved who they are. */
     public Pass issue(UUID familyId, UUID memberId) {
+        return issue(familyId, memberId, false);
+    }
+
+    /**
+     * Issues a pass to a parent's trusted phone, with no PIN typed. It does what any pass
+     * does, except the steps that still want a typed PIN (system changes, deleting photos).
+     */
+    public Pass issueForPhone(UUID familyId, UUID memberId) {
+        return issue(familyId, memberId, true);
+    }
+
+    private Pass issue(UUID familyId, UUID memberId, boolean fromPhone) {
         Instant now = Instant.now(clock);
         passes.values().removeIf(entry -> !entry.pass().expiresAt().isAfter(now));
         byte[] random = new byte[TOKEN_BYTES];
         RANDOM.nextBytes(random);
         String token = PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-        Pass pass = new Pass(token, memberId, now.plus(LIFETIME));
+        Pass pass = new Pass(token, memberId, now.plus(LIFETIME), fromPhone);
         passes.put(token, new Entry(familyId, pass));
         return pass;
     }
@@ -89,6 +102,11 @@ public class ParentPassStore {
     /** Ends every pass a parent holds (their app was removed, or they became a kid). */
     public void revoke(UUID memberId) {
         passes.values().removeIf(entry -> entry.pass().memberId().equals(memberId));
+    }
+
+    /** Ends the passes a parent's trusted phones got, leaving those from a typed PIN. */
+    public void revokeFromPhones(UUID memberId) {
+        passes.values().removeIf(entry -> entry.pass().fromPhone() && entry.pass().memberId().equals(memberId));
     }
 
     /** How many passes are held; for tests. */

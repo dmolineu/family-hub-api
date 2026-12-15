@@ -4,11 +4,13 @@ import com.familyhub.demo.dto.FamilyMemberResponse;
 import com.familyhub.demo.dto.MemberPinRequest;
 import com.familyhub.demo.dto.MemberRoleRequest;
 import com.familyhub.demo.exception.BadRequestException;
+import com.familyhub.demo.exception.PinRequiredException;
 import com.familyhub.demo.exception.ResourceNotFoundException;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.model.FamilyMember;
 import com.familyhub.demo.model.MemberRole;
 import com.familyhub.demo.repository.FamilyMemberRepository;
+import com.familyhub.demo.repository.TrustedPhoneRepository;
 import com.familyhub.demo.security.Totp;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,7 +43,10 @@ import java.util.UUID;
  *   <li>a pass from {@link #unlock}, good for five minutes, so the steps after an
  *       unlock need not ask again.</li>
  * </ul>
- * PINs and codes share the five tries. The app's pad checks for a PIN at the 4th digit,
+ * A parent's own phone can be trusted after one PIN ({@link TrustedPhoneService}); its passes
+ * do all a PIN does except the steps guarded by {@link #requireTypedPin}.
+ *
+ * <p>PINs and codes share the five tries. The app's pad checks for a PIN at the 4th digit,
  * so a parent typing a code uses one try on the way, which the right code then clears.
  * A pass that has ended is not a guess (it cannot be guessed) and is not counted.
  */
@@ -60,6 +65,7 @@ public class ParentPinService {
     private final Clock clock;
     private final ParentPassStore parentPassStore;
     private final TokenEncryptionService tokenEncryptionService;
+    private final TrustedPhoneRepository trustedPhoneRepository;
 
     /**
      * Checks a parent's PIN, app code or pass, as {@link #verify} does, and returns a
@@ -100,13 +106,15 @@ public class ParentPinService {
             member.setPinLockedUntil(null);
             member.clearAuthenticator();
             parentPassStore.revoke(member.getId());
+            forgetPhones(member);
         }
         log.info("Member role changed, memberId={}, familyId={}, role={}", memberId, family.getId(), request.role());
         return FamilyMemberResponse.toDto(familyMemberRepository.save(member));
     }
 
     /**
-     * Sets or replaces a parent's PIN and clears any lock on it. Needs the family
+     * Sets or replaces a parent's PIN and clears any lock on it. Their trusted phones must
+     * type the new PIN once, so changing it also cuts off a lost phone. Needs the family
      * password, or, for a parent with an authenticator app, a code from their own app
      * (a forgotten PIN). The code counts against the parent's tries like any other.
      *
@@ -137,6 +145,7 @@ public class ParentPinService {
         member.setPinFailedAttempts(0);
         member.setPinLockedUntil(null);
         familyMemberRepository.save(member);
+        forgetPhones(member);
         log.info("Parent PIN set, memberId={}, familyId={}", memberId, family.getId());
     }
 
@@ -211,6 +220,42 @@ public class ParentPinService {
         if (passToken == null || parentPassStore.find(family.getId(), passToken).isEmpty()) {
             throw new AccessDeniedException("A parent's PIN is required for this.");
         }
+    }
+
+    /**
+     * Like {@link #requireParentPassIfConfigured}, but a pass a trusted phone got without a
+     * PIN will not do. For the steps the user kept behind the PIN on their own phone
+     * (2026-12-14): restoring a backup, deleting the family, adding or removing people and
+     * devices, authenticator apps, and deleting photos.
+     *
+     * @throws PinRequiredException when a PIN must be typed first (403)
+     */
+    public void requireTypedPin(Family family, String passToken) {
+        if (hasAnyParentPin(family) && !isTyped(family, passToken)) {
+            throw new PinRequiredException();
+        }
+    }
+
+    /**
+     * {@link #verify}, refusing a pass a trusted phone got without a PIN.
+     *
+     * @throws PinRequiredException for such a pass (403)
+     */
+    public FamilyMember verifyTypedPin(Family family, UUID parentMemberId, String proof) {
+        FamilyMember parent = verify(family, parentMemberId, proof);
+        if (proof.startsWith(ParentPassStore.PREFIX) && !isTyped(family, proof)) {
+            throw new PinRequiredException();
+        }
+        return parent;
+    }
+
+    private boolean isTyped(Family family, String passToken) {
+        return parentPassStore.find(family.getId(), passToken).filter(pass -> !pass.fromPhone()).isPresent();
+    }
+
+    private void forgetPhones(FamilyMember member) {
+        trustedPhoneRepository.deleteByMemberId(member.getId());
+        parentPassStore.revokeFromPhones(member.getId());
     }
 
     /**

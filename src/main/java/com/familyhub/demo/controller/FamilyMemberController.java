@@ -53,7 +53,7 @@ public class FamilyMemberController {
             @AuthenticationPrincipal Family family,
             @Valid @RequestBody FamilyMemberRequest request,
             @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+        parentPinService.requireTypedPin(family, parentPass);
 
         FamilyMemberResponse response = familyMemberService.addFamilyMember(family, request);
         URI location = URI.create("/api/family/members/" + response.id());
@@ -81,7 +81,7 @@ public class FamilyMemberController {
             @PathVariable UUID id,
             @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
     ) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+        parentPinService.requireTypedPin(family, parentPass);
         familyMemberService.deleteFamilyMember(family, id);
         return ResponseEntity.noContent().build();
     }

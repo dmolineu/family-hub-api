@@ -55,7 +55,7 @@ public class FamilyController {
     ResponseEntity<Void> deleteFamily(
             @AuthenticationPrincipal Family family,
             @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+        parentPinService.requireTypedPin(family, parentPass);
         familyService.deleteFamily(family.getId());
         return ResponseEntity.noContent().build();
     }

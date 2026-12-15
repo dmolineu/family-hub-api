@@ -48,7 +48,7 @@ public class BackupController {
             @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
     ) {
         if (parentPinService != null) {
-            parentPinService.requireParentPassIfConfigured(family, parentPass);
+            parentPinService.requireTypedPin(family, parentPass);
         }
         RestoreSummary summary = backupRestoreService.restore(document, family);
         return ResponseEntity.ok(new ApiResponse<>(summary, "Backup restored"));

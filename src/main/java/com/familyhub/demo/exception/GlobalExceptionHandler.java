@@ -70,6 +70,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return buildErrorResponse(HttpStatus.FORBIDDEN, request, ex.getMessage());
     }
 
+    /** Carries a code, so the app can ask for the PIN and try again. */
+    @ExceptionHandler(PinRequiredException.class)
+    public ResponseEntity<ErrorResponse> handlePinRequired(PinRequiredException ex, HttpServletRequest request) {
+        log.info("PIN required: {} {}", request.getMethod(), request.getRequestURI());
+        ErrorResponse error = new ErrorResponse(HttpStatus.FORBIDDEN.value(), request.getRequestURI(),
+                ex.getMessage(), java.time.Instant.now(), null, PinRequiredException.CODE);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(error);
+    }
+
     @ExceptionHandler(TooManyAttemptsException.class)
     public ResponseEntity<ErrorResponse> handleTooManyAttempts(TooManyAttemptsException ex, HttpServletRequest request) {
         log.warn("Sign-in locked: {} {}", request.getMethod(), request.getRequestURI());

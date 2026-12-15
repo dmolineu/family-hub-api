@@ -40,7 +40,7 @@ public class DeviceController {
             @AuthenticationPrincipal Family family,
             @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
     ) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+        parentPinService.requireTypedPin(family, parentPass);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ApiResponse<>(
                         deviceTokenService.issue(family, request.name(), request.deviceType()),
@@ -54,7 +54,7 @@ public class DeviceController {
             @AuthenticationPrincipal Family family,
             @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
     ) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+        parentPinService.requireTypedPin(family, parentPass);
         deviceTokenService.revoke(family, id);
         return ResponseEntity.noContent().build();
     }
@@ -65,7 +65,7 @@ public class DeviceController {
             @AuthenticationPrincipal Family family,
             @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
     ) {
-        parentPinService.requireParentPassIfConfigured(family, parentPass);
+        parentPinService.requireTypedPin(family, parentPass);
         return ResponseEntity.ok(new ApiResponse<>(
                 deviceTokenService.approvePairing(family, request.code(), request.name()),
                 "Wall display paired"

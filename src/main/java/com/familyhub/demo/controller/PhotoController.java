@@ -176,7 +176,7 @@ public class PhotoController {
                 .body(new ApiResponse<>(photoStorageService.move(family, request), "Moving the photos"));
     }
 
-    /** Removes a photo (requires parent PIN/pass once parent PINs are configured). */
+    /** Removes a photo (requires a typed parent PIN once parent PINs are configured). */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal Family family,
@@ -184,7 +184,7 @@ public class PhotoController {
             @RequestHeader(value = ParentPinService.PARENT_PASS_HEADER, required = false) String parentPass
     ) {
         if (parentPinService != null) {
-            parentPinService.requireParentPassIfConfigured(family, parentPass);
+            parentPinService.requireTypedPin(family, parentPass);
         }
         photoService.delete(family, id);
         return ResponseEntity.noContent().build();

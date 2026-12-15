@@ -62,7 +62,7 @@ public class ParentAuthenticatorService {
      *
      * @param memberId   the parent getting the app
      * @param approverId who is doing it: that parent or another parent
-     * @param proof      the approver's PIN, app code or pass
+     * @param proof      the approver's PIN, app code or pass (not a trusted phone's)
      * @return the secret and the link for a QR code
      * @throws AccessDeniedException when the approver's proof is wrong or they are a kid (403)
      * @throws BadRequestException   for a kid, or a parent without a PIN (400)
@@ -76,7 +76,7 @@ public class ParentAuthenticatorService {
         if (!member.hasPin()) {
             throw new BadRequestException(member.getName() + " needs a PIN before adding an authenticator app.");
         }
-        parentPinService.verify(family, approverId, proof);
+        parentPinService.verifyTypedPin(family, approverId, proof);
         String secret = Totp.base32Encode(Totp.newSecret());
         member.setTotpPendingSecret(tokenEncryptionService.encrypt(secret));
         familyMemberRepository.save(member);
@@ -114,13 +114,13 @@ public class ParentAuthenticatorService {
      * lost phone stops working at once.
      *
      * @param approverId that parent or another parent
-     * @param proof      the approver's PIN, app code or pass
+     * @param proof      the approver's PIN, app code or pass (not a trusted phone's)
      * @throws AccessDeniedException when the approver's proof is wrong or they are a kid (403)
      */
     @Transactional
     public void remove(Family family, UUID memberId, UUID approverId, String proof) {
         FamilyMember member = requireMember(family, memberId);
-        parentPinService.verify(family, approverId, proof);
+        parentPinService.verifyTypedPin(family, approverId, proof);
         member.clearAuthenticator();
         familyMemberRepository.save(member);
         parentPassStore.revoke(memberId);

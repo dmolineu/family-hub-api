@@ -6,6 +6,7 @@ import com.familyhub.demo.model.Family;
 import com.familyhub.demo.model.FamilyMember;
 import com.familyhub.demo.model.MemberRole;
 import com.familyhub.demo.repository.FamilyMemberRepository;
+import com.familyhub.demo.repository.TrustedPhoneRepository;
 import com.familyhub.demo.security.Totp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ import static com.familyhub.demo.TestDataFactory.createFamily;
 import static com.familyhub.demo.TestDataFactory.createFamilyMember;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +50,7 @@ class ParentAuthenticatorServiceTest {
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     private final TokenEncryptionService encryption =
             new TokenEncryptionService(Base64.getEncoder().encodeToString(new byte[32]));
+    private final TrustedPhoneRepository trustedPhones = mock(TrustedPhoneRepository.class);
     private ParentPassStore passStore;
     private ParentAuthenticatorService service;
     private Family family;
@@ -60,7 +63,7 @@ class ParentAuthenticatorServiceTest {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         passStore = new ParentPassStore(clock);
         ParentPinService pins = new ParentPinService(familyMemberRepository, pinAttemptRecorder, passwordEncoder,
-                clock, passStore, encryption);
+                clock, passStore, encryption, trustedPhones);
         service = new ParentAuthenticatorService(familyMemberRepository, pins, passStore, encryption, clock);
         family = createFamily();
         mom = member("Mom", MemberRole.PARENT, "2468");

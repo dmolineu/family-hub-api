@@ -3,7 +3,8 @@ cors:
 
 spring:
   datasource:
-    url: jdbc:h2:mem:familyhub;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    # H2 reserves these two words, which are column names here (PostgreSQL allows them).
+    url: jdbc:h2:mem:familyhub;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;NON_KEYWORDS=YEAR,VALUE
     driver-class-name: org.h2.Driver
     username: sa
     password:

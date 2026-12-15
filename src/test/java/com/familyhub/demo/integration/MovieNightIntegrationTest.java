@@ -1,24 +1,16 @@
 package com.familyhub.demo.integration;
 
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
 import com.familyhub.demo.config.TestcontainersConfig;
-import com.familyhub.demo.plex.PlexClient;
-import com.familyhub.demo.plex.PlexImage;
-import com.familyhub.demo.plex.PlexMovie;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.contains;
@@ -35,9 +27,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * length, unwatched and holiday, with posters fetched through this server so the token
  * never reaches a browser.
  */
-@SpringBootTest(properties = {"plex.url=https://plex.test:32400", "plex.token=family-token"})
+@SpringBootTest(properties = {MovieNightFakes.PLEX_URL, MovieNightFakes.PLEX_TOKEN,
+        MovieNightFakes.SEERR_URL, MovieNightFakes.SEERR_KEY})
 @AutoConfigureMockMvc
-@Import({TestcontainersConfig.class, MovieNightIntegrationTest.FakePlexConfig.class})
+@Import({TestcontainersConfig.class, MovieNightFakes.class})
 @ActiveProfiles("test")
 class MovieNightIntegrationTest {
 
@@ -48,7 +41,8 @@ class MovieNightIntegrationTest {
     void saysItIsSetUp() throws Exception {
         mockMvc.perform(get("/api/movie-night/config").header("Authorization", "Bearer " + register()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.enabled").value(true));
+                .andExpect(jsonPath("$.data.enabled").value(true))
+                .andExpect(jsonPath("$.data.asksEnabled").value(true));
     }
 
     @Test
@@ -109,34 +103,5 @@ class MovieNightIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.data.token");
-    }
-
-    @TestConfiguration
-    static class FakePlexConfig {
-        @Bean
-        @Primary
-        PlexClient fakePlexClient() {
-            return new PlexClient() {
-                @Override
-                public List<PlexMovie> movies() {
-                    return List.of(
-                            new PlexMovie("102", "Paddington 2", 2017, 104, "PG", null, false,
-                                    List.of("Comedy"), List.of(), null),
-                            new PlexMovie("101", "Elf", 2003, 97, "PG", "A human raised by elves.", true,
-                                    List.of("Comedy"), List.of("Christmas"), "/t/101"),
-                            new PlexMovie("104", "The Polar Express", 2004, 100, "G", null, false,
-                                    List.of("Animation", "Holiday"), List.of(), "/t/104"),
-                            new PlexMovie("105", "Moana", 2016, 107, "PG", null, false,
-                                    List.of("Animation"), List.of(), "/t/105"));
-                }
-
-                @Override
-                public Optional<PlexImage> poster(String thumbPath) {
-                    return "/t/101".equals(thumbPath)
-                            ? Optional.of(new PlexImage(new byte[]{9, 9, 9}, "image/jpeg"))
-                            : Optional.empty();
-                }
-            };
-        }
     }
 }

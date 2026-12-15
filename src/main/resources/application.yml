@@ -82,6 +82,13 @@ plex:
   url: ${PLEX_URL:}
   token: ${PLEX_TOKEN:}
 
+# Movie Night "ask for a movie": the family's Seerr. Off until both are set. The key stays
+# on this server; requests made with it count as Seerr's admin's, so a kid's ask reaches
+# Seerr only after a parent approves it in FamilyHub.
+seerr:
+  url: ${SEERR_URL:}
+  api-key: ${SEERR_API_KEY:}
+
 # The family's Mealie recipe box. Off until all three are set. The token belongs to a
 # Mealie "wall" user (no admin rights) and stays on this server: browsers only get web-url.
 mealie:

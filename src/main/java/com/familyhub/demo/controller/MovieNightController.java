@@ -5,6 +5,7 @@ import com.familyhub.demo.plex.MovieNightService;
 import com.familyhub.demo.plex.MovieNightService.Filter;
 import com.familyhub.demo.plex.MovieNightService.Movie;
 import com.familyhub.demo.plex.PlexImage;
+import com.familyhub.demo.seerr.MovieAskService;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,16 +24,26 @@ import java.util.Map;
 @RequestMapping("/api/movie-night")
 public class MovieNightController {
     private final MovieNightService movieNightService;
+    private final MovieAskService movieAskService;
 
-    /** @param movieNightService reads and filters the family's Plex movies */
-    public MovieNightController(MovieNightService movieNightService) {
+    /**
+     * @param movieNightService reads and filters the family's Plex movies
+     * @param movieAskService   asks Seerr for movies the family does not have
+     */
+    public MovieNightController(MovieNightService movieNightService, MovieAskService movieAskService) {
         this.movieNightService = movieNightService;
+        this.movieAskService = movieAskService;
     }
 
-    /** Whether Movie Night is set up; the wall hides it until it is. */
+    /**
+     * Whether Movie Night is set up (the wall hides it until it is) and whether asking for
+     * a new movie through Seerr is (the wall hides that until it is).
+     */
     @GetMapping("/config")
     public ResponseEntity<ApiResponse<Map<String, Boolean>>> config() {
-        return ResponseEntity.ok(new ApiResponse<>(Map.of("enabled", movieNightService.enabled()), ""));
+        return ResponseEntity.ok(new ApiResponse<>(Map.of(
+                "enabled", movieNightService.enabled(),
+                "asksEnabled", movieAskService.enabled()), ""));
     }
 
     /** Movies matching tonight's filters, by title. */

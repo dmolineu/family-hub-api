@@ -232,6 +232,19 @@ public class ParentPinService {
         }
     }
 
+    /**
+     * True when the request acts as a parent: it carries a live parent pass, or the family
+     * has no parent PIN yet (so, as in {@link #requireParentPassIfConfigured}, nobody is
+     * held back). For steps that are allowed either way but differ for parents, such as a
+     * Movie Night ask that goes to Seerr at once instead of waiting.
+     */
+    public boolean actsAsParent(Family family, String passToken) {
+        if (!hasAnyParentPin(family)) {
+            return true;
+        }
+        return passToken != null && parentPassStore.find(family.getId(), passToken).isPresent();
+    }
+
     /** True when at least one parent in the family has configured a PIN. */
     public boolean hasAnyParentPin(Family family) {
         return familyMemberRepository.findByFamily(family).stream()

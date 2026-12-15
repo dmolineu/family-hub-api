@@ -5,9 +5,12 @@ import com.familyhub.demo.dto.MovieAskDtos.AskRequest;
 import com.familyhub.demo.dto.MovieAskDtos.AskResponse;
 import com.familyhub.demo.model.Family;
 import com.familyhub.demo.seerr.MovieAskService;
+import com.familyhub.demo.seerr.SeerrImage;
 import com.familyhub.demo.seerr.SeerrMovie;
 import com.familyhub.demo.service.ParentPinService;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,6 +41,16 @@ public class MovieAskController {
     @GetMapping("/search")
     public ResponseEntity<ApiResponse<List<SeerrMovie>>> search(@RequestParam(required = false) String query) {
         return ResponseEntity.ok(new ApiResponse<>(askService.search(query), ""));
+    }
+
+    /** A found movie's poster, fetched through this server and Seerr, so no browser contacts TMDB. */
+    @GetMapping("/poster")
+    public ResponseEntity<byte[]> poster(@RequestParam String path) {
+        SeerrImage image = askService.poster(path);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.contentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
+                .body(image.bytes());
     }
 
     /** Waiting asks, then the last week's sent and declined ones, newest first. */

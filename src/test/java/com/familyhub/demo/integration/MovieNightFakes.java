@@ -4,6 +4,7 @@ import com.familyhub.demo.plex.PlexClient;
 import com.familyhub.demo.plex.PlexImage;
 import com.familyhub.demo.plex.PlexMovie;
 import com.familyhub.demo.seerr.SeerrClient;
+import com.familyhub.demo.seerr.SeerrImage;
 import com.familyhub.demo.seerr.SeerrMovie;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -64,8 +65,18 @@ class MovieNightFakes {
             return new SeerrClient() {
                 @Override
                 public List<SeerrMovie> search(String query) {
-                    return List.of(new SeerrMovie(10719, "Elf", 2003, null, "available"),
-                            new SeerrMovie(20, "Elf Again", 2004, null, "none"));
+                    return List.of(new SeerrMovie(10719, "Elf", 2003, null, "available", "/elf.jpg"),
+                            new SeerrMovie(20, "Elf Again", 2004, null, "none", null));
+                }
+
+                @Override
+                public Optional<SeerrImage> poster(String posterPath) {
+                    if (MovieNightFakes.SEERR_DOWN.get()) {
+                        throw new ResourceAccessException("Seerr is down");
+                    }
+                    return "/elf.jpg".equals(posterPath)
+                            ? Optional.of(new SeerrImage(new byte[]{7, 7}, "image/jpeg"))
+                            : Optional.empty();
                 }
 
                 @Override

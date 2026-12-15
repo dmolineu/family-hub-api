@@ -23,6 +23,8 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -67,7 +69,32 @@ class MovieAskIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].title", contains("Elf", "Elf Again")))
                 .andExpect(jsonPath("$.data[0].status").value("available"))
+                .andExpect(jsonPath("$.data[0].posterPath").value("/elf.jpg"))
                 .andExpect(jsonPath("$.data[1].tmdbId").value(20));
+    }
+
+    @Test
+    void aFoundMoviesPosterComesThroughThisServer() throws Exception {
+        String jwt = register(true).jwt();
+        mockMvc.perform(poster(jwt, "/elf.jpg"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/jpeg"))
+                .andExpect(header().string("Cache-Control", "max-age=86400, private"))
+                .andExpect(content().bytes(new byte[]{7, 7}));
+        mockMvc.perform(poster(jwt, "/none.jpg")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/movie-night/asks/poster").param("path", "/elf.jpg"))
+                .andExpect(status().is4xxClientError());
+        SEERR_DOWN.set(true);
+        // Never reaches Seerr: only a plain image name is a poster.
+        for (String path : List.of("/../../api/v1/user", "//evil.test/x.jpg", "/a/b.jpg", "/elf.jpg?x=1",
+                "elf.jpg", "/elf.svg", "/%2e%2e.jpg", "")) {
+            mockMvc.perform(poster(jwt, path)).andExpect(status().isNotFound());
+        }
+        mockMvc.perform(poster(jwt, "/elf.jpg")).andExpect(status().isServiceUnavailable());
+    }
+
+    private static MockHttpServletRequestBuilder poster(String jwt, String path) {
+        return get("/api/movie-night/asks/poster").param("path", path).header("Authorization", "Bearer " + jwt);
     }
 
     @Test

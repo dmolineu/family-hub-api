@@ -49,7 +49,8 @@ class HttpSeerrClientTest {
                 .andRespond(withSuccess("""
                         {"page": 1, "totalPages": 1, "results": [
                           {"id": 10719, "mediaType": "movie", "title": "Elf", "releaseDate": "2003-10-09",
-                           "overview": "A human raised by elves.", "mediaInfo": {"status": 5}},
+                           "overview": "A human raised by elves.", "posterPath": "/oOle1.jpg",
+                           "mediaInfo": {"status": 5}},
                           {"id": 1, "mediaType": "tv", "name": "Elf Show"},
                           {"id": 2, "mediaType": "person", "name": "Will Ferrell"},
                           {"id": 20, "mediaType": "movie", "title": "Elf Again", "releaseDate": "",
@@ -58,16 +59,39 @@ class HttpSeerrClientTest {
                            "mediaInfo": {"status": 4}},
                           {"id": 40, "mediaType": "movie", "title": "Elf Four", "releaseDate": "2031-01-01",
                            "mediaInfo": {"status": 2}},
-                          {"id": 50, "mediaType": "movie", "title": "Elf Five", "mediaInfo": {"status": 1}}]}""",
+                          {"id": 50, "mediaType": "movie", "title": "Elf Five", "posterPath": null, "mediaInfo": {"status": 1}}]}""",
                         MediaType.APPLICATION_JSON));
 
         assertThat(client.search("Elf's & Co")).containsExactly(
-                new SeerrMovie(10719, "Elf", 2003, "A human raised by elves.", "available"),
-                new SeerrMovie(20, "Elf Again", null, null, "requested"),
-                new SeerrMovie(30, "Elf Three", 2030, null, "available"),
-                new SeerrMovie(40, "Elf Four", 2031, null, "requested"),
-                new SeerrMovie(50, "Elf Five", null, null, "none"));
+                new SeerrMovie(10719, "Elf", 2003, "A human raised by elves.", "available", "/oOle1.jpg"),
+                new SeerrMovie(20, "Elf Again", null, null, "requested", null),
+                new SeerrMovie(30, "Elf Three", 2030, null, "available", null),
+                new SeerrMovie(40, "Elf Four", 2031, null, "requested", null),
+                new SeerrMovie(50, "Elf Five", null, null, "none", null));
         server.verify();
+    }
+
+    @Test
+    void posterComesThroughSeerrsOwnImageProxy() {
+        server.expect(requestTo("http://seerr.test:5055/imageproxy/tmdb/t/p/w185/oOle1.jpg"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(new byte[]{1, 2, 3}, MediaType.parseMediaType("image/jpg")));
+
+        SeerrImage poster = client.poster("/oOle1.jpg").orElseThrow();
+        assertThat(poster.bytes()).containsExactly(1, 2, 3);
+        assertThat(poster.contentType()).isEqualTo("image/jpg");
+        server.verify();
+    }
+
+    @Test
+    void anythingButAnImageIsNoPoster() {
+        server.expect(requestTo("http://seerr.test:5055/imageproxy/tmdb/t/p/w185/page.jpg"))
+                .andRespond(withSuccess("<html>sign in</html>", MediaType.TEXT_HTML));
+        server.expect(requestTo("http://seerr.test:5055/imageproxy/tmdb/t/p/w185/empty.jpg"))
+                .andRespond(withSuccess(new byte[0], MediaType.IMAGE_JPEG));
+
+        assertThat(client.poster("/page.jpg")).isEmpty();
+        assertThat(client.poster("/empty.jpg")).isEmpty();
     }
 
     @Test

@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 
 import java.time.Clock;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Movie Night's "ask for a movie": search Seerr, and ask for a movie the family does not
@@ -45,6 +47,7 @@ public class MovieAskService {
     private static final int MAX_QUERY = 100;
     private static final int MAX_TITLE = 200;
     private static final String TOPIC = "movie-asks";
+    private static final Pattern POSTER_NAME = Pattern.compile("/[A-Za-z0-9_-]{1,80}\\.(jpg|png|webp)");
 
     private final SeerrClient seerrClient;
     private final SeerrProperties properties;
@@ -76,6 +79,29 @@ public class MovieAskService {
             return seerrClient.search(words);
         } catch (RestClientException e) {
             log.warn("Seerr search failed: {}", e.getMessage());
+            throw new ServiceUnavailableException("Seerr didn't answer. Try again in a minute.", e);
+        }
+    }
+
+    /**
+     * A found movie's poster.
+     *
+     * @throws ResourceNotFoundException   for a name that is not a plain image's, or no such poster (404)
+     * @throws ServiceUnavailableException when asking is not set up or Seerr does not answer (503)
+     */
+    public SeerrImage poster(String posterPath) {
+        requireEnabled();
+        // The name becomes part of an address on Seerr: nothing but a file name may reach it.
+        if (posterPath == null || !POSTER_NAME.matcher(posterPath).matches()) {
+            throw new ResourceNotFoundException("No poster for that movie.");
+        }
+        try {
+            return seerrClient.poster(posterPath)
+                    .orElseThrow(() -> new ResourceNotFoundException("No poster for that movie."));
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new ResourceNotFoundException("No poster for that movie.");
+        } catch (RestClientException e) {
+            log.warn("Seerr poster failed: {}", e.getMessage());
             throw new ServiceUnavailableException("Seerr didn't answer. Try again in a minute.", e);
         }
     }

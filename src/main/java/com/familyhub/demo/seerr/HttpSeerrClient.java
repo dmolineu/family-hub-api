@@ -4,6 +4,7 @@ import com.familyhub.demo.config.SeerrProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import java.net.http.HttpClient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Seerr's v1 API, called with the X-Api-Key header. Search answers TMDB results of every
@@ -24,6 +26,8 @@ import java.util.Map;
 @Component
 public class HttpSeerrClient implements SeerrClient {
     private static final String API_KEY_HEADER = "X-Api-Key";
+    /** Seerr fetches and caches TMDB images here; 185 px wide suits a list row on a 2K wall. */
+    private static final String POSTERS = "/imageproxy/tmdb/t/p/w185";
     private final RestClient restClient;
     private final SeerrProperties properties;
 
@@ -75,9 +79,25 @@ public class HttpSeerrClient implements SeerrClient {
                     item.path("title").asString(),
                     year(item.path("releaseDate").asString("")),
                     text(item.path("overview")),
-                    status(item.path("mediaInfo").path("status").asInt(0))));
+                    status(item.path("mediaInfo").path("status").asInt(0)),
+                    text(item.path("posterPath"))));
         }
         return movies;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public Optional<SeerrImage> poster(String posterPath) {
+        ResponseEntity<byte[]> response = restClient.get()
+                .uri(base() + POSTERS + posterPath)
+                .retrieve()
+                .toEntity(byte[].class);
+        byte[] body = response.getBody();
+        MediaType type = response.getHeaders().getContentType();
+        if (body == null || body.length == 0 || type == null || !"image".equals(type.getType())) {
+            return Optional.empty();
+        }
+        return Optional.of(new SeerrImage(body, type.toString()));
     }
 
     /** {@inheritDoc} */

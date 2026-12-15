@@ -23,7 +23,7 @@ class MovieAskServiceNotSetUpTest {
         properties.setUrl(url);
         properties.setApiKey(key);
         // Nothing past the "is it set up" check may be reached, so the rest stay null.
-        return new MovieAskService(null, properties, null, null, null, null, Clock.systemUTC());
+        return new MovieAskService(null, properties, null, null, null, null, null, Clock.systemUTC());
     }
 
     @Test

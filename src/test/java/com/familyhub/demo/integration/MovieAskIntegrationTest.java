@@ -160,6 +160,33 @@ class MovieAskIntegrationTest {
     }
 
     @Test
+    void aWaitingAskCountsForTheParentsUntilItIsDecided() throws Exception {
+        Family f = register(true);
+        Family other = register(true);
+        askId(f, 20);
+        String second = askId(f, 30);
+        expectWaitingForParents(f, 2);
+        expectWaitingForParents(other, 0);
+        mockMvc.perform(get("/api/alerts").param("memberId", f.momId()).header("Authorization", "Bearer " + f.jwt()))
+                .andExpect(jsonPath("$.data.parentAttentionCount").value(2))
+                .andExpect(jsonPath("$.data.alerts[?(@.kind == 'PENDING_APPROVALS')].detail", contains("2 movies")))
+                .andExpect(jsonPath("$.data.alerts[?(@.kind == 'PENDING_APPROVALS')].action",
+                        contains("OPEN_APPROVALS")));
+
+        mockMvc.perform(post("/api/movie-night/asks/{id}/approve", second).header("Authorization", "Bearer " + f.jwt())
+                .header("X-Parent-Pass", parentPass(f))).andExpect(status().isOk());
+        expectWaitingForParents(f, 1);
+        mockMvc.perform(get("/api/alerts").param("memberId", f.momId()).header("Authorization", "Bearer " + f.jwt()))
+                .andExpect(jsonPath("$.data.alerts[?(@.kind == 'PENDING_APPROVALS')].detail", contains("1 movie")));
+    }
+
+    private void expectWaitingForParents(Family f, int movieAsks) throws Exception {
+        mockMvc.perform(get("/api/chores/approvals/count").header("Authorization", "Bearer " + f.jwt()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.movieAsks").value(movieAsks));
+    }
+
+    @Test
     void whenSeerrIsDownTheAskStaysWaiting() throws Exception {
         Family f = register(true);
         String id = askId(f, 20);

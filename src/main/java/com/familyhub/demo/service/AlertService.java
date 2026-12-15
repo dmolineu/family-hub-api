@@ -126,13 +126,14 @@ public class AlertService {
         int parentAttention = 0;
         int overflowAttention = 0;
 
-        // 1. Parent approvals queue (chores + point requests + reward asks)
-        long totalApprovals = pending.count() + pending.rewardRequests() + pending.pointRequests();
+        // 1. Parent approvals queue (chores + point requests + reward asks + movie asks)
+        long totalApprovals = pending.total();
         if (includeParentAlerts && totalApprovals > 0) {
             List<String> parts = new ArrayList<>();
             if (pending.count() > 0) parts.add(pending.count() + " chore" + (pending.count() == 1 ? "" : "s"));
             if (pending.pointRequests() > 0) parts.add(pending.pointRequests() + " point request" + (pending.pointRequests() == 1 ? "" : "s"));
             if (pending.rewardRequests() > 0) parts.add(pending.rewardRequests() + " reward" + (pending.rewardRequests() == 1 ? "" : "s"));
+            if (pending.movieAsks() > 0) parts.add(pending.movieAsks() + " movie" + (pending.movieAsks() == 1 ? "" : "s"));
             alerts.add(new AlertItem(
                     "pending-approvals",
                     "PENDING_APPROVALS",

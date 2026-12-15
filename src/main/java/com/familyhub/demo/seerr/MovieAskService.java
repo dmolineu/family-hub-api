@@ -11,6 +11,7 @@ import com.familyhub.demo.model.Family;
 import com.familyhub.demo.model.MovieAsk;
 import com.familyhub.demo.repository.FamilyMemberRepository;
 import com.familyhub.demo.repository.MovieAskRepository;
+import com.familyhub.demo.service.AlertDispatchService;
 import com.familyhub.demo.service.FamilyEventBus;
 import com.familyhub.demo.service.ParentPinService;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +52,7 @@ public class MovieAskService {
     private final FamilyMemberRepository memberRepository;
     private final ParentPinService parentPinService;
     private final FamilyEventBus eventBus;
+    private final AlertDispatchService alertDispatchService;
     private final Clock clock;
 
     /** True once Seerr's address and API key are set. */
@@ -81,7 +83,8 @@ public class MovieAskService {
     /**
      * Asks for one movie. With a parent's pass (or no parent PIN set) it goes to Seerr at
      * once, and an ask already waiting for the same movie is marked sent with it; otherwise
-     * it waits, and asking again for a waiting movie returns that ask.
+     * it waits and the parents are notified; asking again for a waiting movie returns that
+     * ask and notifies nobody.
      *
      * @throws BadRequestException         for a bad movie, a member of another family, or a full queue (400)
      * @throws ServiceUnavailableException when asking is not set up or Seerr does not take it (503);
@@ -98,10 +101,11 @@ public class MovieAskService {
             throw new BadRequestException("A movie needs a title of 1-" + MAX_TITLE + " characters.");
         }
         UUID askedBy = request.askedByMemberId();
-        if (askedBy != null && memberRepository.findByFamily(family).stream()
-                .noneMatch(m -> m.getId().equals(askedBy))) {
-            throw new BadRequestException("That person is not in this family.");
-        }
+        String asker = askedBy == null ? "Someone" : memberRepository.findByFamily(family).stream()
+                .filter(m -> m.getId().equals(askedBy))
+                .findFirst()
+                .orElseThrow(() -> new BadRequestException("That person is not in this family."))
+                .getName();
         Instant now = Instant.now(clock);
         Optional<MovieAsk> waiting = askRepository.findFirstByFamilyIdAndTmdbIdAndStatus(
                 family.getId(), request.tmdbId(), MovieAsk.WAITING);
@@ -121,7 +125,9 @@ public class MovieAskService {
         }
         MovieAsk ask = newAsk(family, request.tmdbId(), title, request.year(), askedBy, now);
         ask.setStatus(MovieAsk.WAITING);
-        return saved(family, ask);
+        AskResponse response = saved(family, ask);
+        notifyParents(family, asker, ask);
+        return response;
     }
 
     /** Waiting asks, then the last week's sent and declined ones, newest first. */
@@ -204,6 +210,13 @@ public class MovieAskService {
         AskResponse response = AskResponse.of(askRepository.save(ask));
         eventBus.publish(family.getId(), TOPIC);
         return response;
+    }
+
+    /** Opens the Approvals sheet, not Movie Night: phones have no Movie Night card. */
+    private void notifyParents(Family family, String asker, MovieAsk ask) {
+        String movie = ask.getYear() == null ? ask.getTitle() : ask.getTitle() + " (" + ask.getYear() + ")";
+        alertDispatchService.notifyParents(family, asker + " asked for a movie",
+                movie + " — tap to approve or decline", "/?alerts=approvals", "familyhub-approvals");
     }
 
     private void requireEnabled() {

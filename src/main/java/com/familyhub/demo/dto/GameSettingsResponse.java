@@ -17,13 +17,14 @@ public record GameSettingsResponse(
         Integer dailyCapMinutes,
         boolean choresFirst,
         boolean pinToStart,
-        int maxPointsPerSession
+        int maxPointsPerSession,
+        boolean addTimeEnabled
 ) {
     /** Maps stored (or default) settings. */
     public static GameSettingsResponse toDto(GameSettings s) {
         return new GameSettingsResponse(s.isEnabled(), s.getPointsPerBlock(), s.getBlockMinutes(),
                 s.isAllowedHoursEnabled(), s.getAllowedFrom(), s.getAllowedUntil(), s.isDailyCapEnabled(),
                 s.getDailyCapMinutes(), s.isChoresFirst(), s.isPinToStart(),
-                s.getMaxPointsPerSession());
+                s.getMaxPointsPerSession(), s.isAddTimeEnabled());
     }
 }

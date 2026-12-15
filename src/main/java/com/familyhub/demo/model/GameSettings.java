@@ -36,4 +36,6 @@ public class GameSettings {
     private boolean pinToStart;
     /** The most points a kid may spend on one session (parents are not limited). */
     private int maxPointsPerSession = 15;
+    /** Whether a player may add time when a game's time runs out (user, 2026-12-14). */
+    private boolean addTimeEnabled = true;
 }

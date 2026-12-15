@@ -257,7 +257,8 @@ public class BackupExportService {
                         s.getDailyCapMinutes(),
                         s.isChoresFirst(),
                         s.isPinToStart(),
-                        s.getMaxPointsPerSession()
+                        s.getMaxPointsPerSession(),
+                        s.isAddTimeEnabled()
                 ))
                 .orElse(null);
     }

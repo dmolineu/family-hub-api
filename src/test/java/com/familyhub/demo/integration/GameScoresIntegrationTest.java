@@ -1,26 +1,21 @@
 package com.familyhub.demo.integration;
 
+import com.familyhub.demo.config.MovableClockConfig;
+import com.familyhub.demo.config.MovableClockConfig.MovableClock;
 import com.familyhub.demo.config.TestcontainersConfig;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import({TestcontainersConfig.class, GameScoresIntegrationTest.MovableClockConfig.class})
+@Import({TestcontainersConfig.class, MovableClockConfig.class})
 @ActiveProfiles("test")
 class GameScoresIntegrationTest {
 
@@ -125,24 +120,21 @@ class GameScoresIntegrationTest {
     }
 
     @Test
-    void aSessionWithNoLimitTakesScoresUntilItIsStopped() throws Exception {
+    void timeAddedAtTheEndKeepsTakingScores() throws Exception {
+        // No more "No time limit" (2026-12-14): a parent adds time with their PIN instead.
         Family f = familyWithAKid();
-        String open = JsonPath.read(mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
+        String id = session(f, f.momId(), 30);
+        clock.advance(Duration.ofMinutes(31));
+        mockMvc.perform(post("/api/games/sessions/{id}/extend", id).header("Authorization", auth(f))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"memberId\": \"%s\", \"unlimited\": true, \"pin\": \"%s\"}"
+                        .content("{\"minutes\": 30, \"approverMemberId\": \"%s\", \"pin\": \"%s\"}"
                                 .formatted(f.momId(), MOM_PIN)))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString(), "$.data.id");
+                .andExpect(status().isOk());
 
-        clock.advance(Duration.ofHours(10));
-        score(f, open, "fruit-chop", 30).andExpect(status().isOk());
-        mockMvc.perform(post("/api/games/sessions/{id}/end", open).header("Authorization", auth(f))
-                        .param("memberId", f.momId()))
-                .andExpect(status().isNoContent());
-        clock.advance(Duration.ofSeconds(119));
-        score(f, open, "fruit-chop", 40).andExpect(status().isOk());
-        clock.advance(Duration.ofSeconds(2));
-        score(f, open, "fruit-chop", 50).andExpect(status().isConflict());
+        clock.advance(Duration.ofMinutes(25));
+        score(f, id, "fruit-chop", 30).andExpect(status().isOk());
+        clock.advance(Duration.ofMinutes(5).plusSeconds(121));
+        score(f, id, "fruit-chop", 40).andExpect(status().isConflict());
     }
 
     @Test
@@ -238,39 +230,4 @@ class GameScoresIntegrationTest {
     }
 
     /** A clock the test moves forward, so a session can run out without waiting. */
-    static class MovableClock extends Clock {
-        private Instant now = Instant.now();
-
-        void reset() {
-            now = Instant.now();
-        }
-
-        void advance(Duration by) {
-            now = now.plus(by);
-        }
-
-        @Override
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
-    }
-
-    @TestConfiguration
-    static class MovableClockConfig {
-        @Bean
-        @Primary
-        MovableClock movableClock() {
-            return new MovableClock();
-        }
-    }
 }

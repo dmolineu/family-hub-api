@@ -134,7 +134,7 @@ class GamesIntegrationTest {
     void parentsPlayFreeAndStillShowInTheLog() throws Exception {
         Family f = familyWithAKid();
 
-        start(f, f.momId(), 90, null)
+        start(f, f.momId(), 45, null)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.points").value(0));
         assertThat(points(f, f.momId())).isZero();
@@ -147,11 +147,12 @@ class GamesIntegrationTest {
     }
 
     @Test
-    void parentsPlayAnyLengthOrWithNoLimit() throws Exception {
+    void parentsPlayAnyLengthUpToAnHour() throws Exception {
         Family f = familyWithAKid();
 
-        // Any number of minutes: not whole 2-minute blocks, and past the kids' 180.
-        for (int minutes : new int[] {15, 7, 600}) {
+        // Any number of minutes, not whole 2-minute blocks, but at most an hour since
+        // 2026-12-14: "No time limit" is gone (see GameTimeIntegrationTest).
+        for (int minutes : new int[] {15, 7, 60}) {
             String id = JsonPath.read(start(f, f.momId(), minutes, null)
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.data.minutes").value(minutes))
@@ -159,22 +160,7 @@ class GamesIntegrationTest {
             endSession(f, id);
         }
         start(f, f.momId(), 0, null).andExpect(status().isBadRequest());
-
-        // No limit: no end time; it runs until someone stops it.
-        String open = JsonPath.read(mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"memberId\": \"%s\", \"unlimited\": true, \"approverMemberId\": \"%s\", \"pin\": \"%s\"}"
-                                .formatted(f.momId(), f.momId(), MOM_PIN)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.endsAt").doesNotExist())
-                .andExpect(jsonPath("$.data.points").value(0))
-                .andReturn().getResponse().getContentAsString(), "$.data.id");
-        mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
-                .andExpect(jsonPath("$.data", hasSize(1)))
-                .andExpect(jsonPath("$.data[0].id").value(open));
-        endSession(f, open);
-        mockMvc.perform(get("/api/games/sessions/active").header("Authorization", auth(f)))
-                .andExpect(jsonPath("$.data", hasSize(0)));
+        start(f, f.momId(), 600, null).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -207,7 +193,7 @@ class GamesIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"memberId\": \"%s\", \"unlimited\": true}".formatted(f.mayaId())))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("parent")));
+                .andExpect(jsonPath("$.message", containsString("60 minutes")));
         mockMvc.perform(post("/api/games/sessions").header("Authorization", auth(f))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"memberId\": \"%s\"}".formatted(f.mayaId())))

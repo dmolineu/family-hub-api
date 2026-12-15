@@ -302,6 +302,7 @@ public class BackupRestoreService {
         settings.setChoresFirst(backup.choresFirst());
         settings.setPinToStart(backup.pinToStart());
         settings.setMaxPointsPerSession(backup.maxPointsPerSession());
+        settings.setAddTimeEnabled(!Boolean.FALSE.equals(backup.addTimeEnabled()));
         gameSettingsRepository.save(settings);
     }
 

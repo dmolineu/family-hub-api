@@ -4,6 +4,7 @@ import com.familyhub.demo.dto.ApiResponse;
 import com.familyhub.demo.dto.GameScoreRequest;
 import com.familyhub.demo.dto.GameScoreResponse;
 import com.familyhub.demo.dto.GameScoreResult;
+import com.familyhub.demo.dto.GameExtendRequest;
 import com.familyhub.demo.dto.GameSessionRequest;
 import com.familyhub.demo.dto.GameSessionResponse;
 import com.familyhub.demo.dto.GameSettingsRequest;
@@ -67,6 +68,16 @@ public class GameController {
     @GetMapping("/sessions/active")
     public ResponseEntity<ApiResponse<List<GameSessionResponse>>> active(@AuthenticationPrincipal Family family) {
         return ResponseEntity.ok(new ApiResponse<>(gameService.active(family), ""));
+    }
+
+    /** Adds time while a session runs or just after it ran out: a kid's own points, or a parent's PIN. */
+    @PostMapping("/sessions/{id}/extend")
+    public ResponseEntity<ApiResponse<GameSessionResponse>> extend(
+            @PathVariable UUID id,
+            @Valid @RequestBody GameExtendRequest request,
+            @AuthenticationPrincipal Family family
+    ) {
+        return ResponseEntity.ok(new ApiResponse<>(gameService.extend(family, id, request), "More time"));
     }
 
     /** Ends a session early; nothing is refunded. Requires the active player or a parent pass once PINs are set. */

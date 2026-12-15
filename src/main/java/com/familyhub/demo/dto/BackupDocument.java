@@ -151,7 +151,9 @@ public record BackupDocument(
             Integer dailyCapMinutes,
             boolean choresFirst,
             boolean pinToStart,
-            int maxPointsPerSession
+            int maxPointsPerSession,
+            /** Missing from backups made before 2026-12-14: restored as on, the default. */
+            Boolean addTimeEnabled
     ) {}
 
     /** One member's best score in one game. */

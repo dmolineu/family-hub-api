@@ -31,6 +31,7 @@ public record GameSettingsRequest(
         Boolean pinToStart,
         @Min(value = 1, message = "A session costs at most 1 to 1,000 points")
         @Max(value = 1000, message = "A session costs at most 1 to 1,000 points")
-        Integer maxPointsPerSession
+        Integer maxPointsPerSession,
+        Boolean addTimeEnabled
 ) {
 }

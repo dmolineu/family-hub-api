@@ -74,7 +74,8 @@ public class HttpPlexClient implements PlexClient {
                         item.path("viewCount").asInt(0) > 0,
                         tags(item.path("Genre")),
                         tags(item.path("Collection")),
-                        text(item.path("thumb"))));
+                        text(item.path("thumb")),
+                        text(section.path("title"))));
             }
         }
         return movies;

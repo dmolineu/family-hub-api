@@ -66,8 +66,9 @@ class HttpPlexClientTest {
         assertThat(movies).containsExactly(
                 new PlexMovie("101", "Elf", 2003, 97, "PG", "A human raised by elves.", true,
                         List.of("Comedy", "Family"), List.of("Christmas"),
-                        "/library/metadata/101/thumb/1700000000"),
-                new PlexMovie("102", "Paddington 2", 2017, 104, "PG", null, false, List.of(), List.of(), null));
+                        "/library/metadata/101/thumb/1700000000", "Movies (family)"),
+                new PlexMovie("102", "Paddington 2", 2017, 104, "PG", null, false, List.of(), List.of(), null,
+                        "Movies (family)"));
         server.verify();
     }
 

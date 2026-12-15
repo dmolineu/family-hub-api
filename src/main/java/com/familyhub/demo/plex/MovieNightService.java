@@ -26,15 +26,22 @@ import java.util.stream.Stream;
 @Service
 public class MovieNightService {
     static final Duration CACHE_FOR = Duration.ofMinutes(10);
-    /** Genre, collection or title words that make a movie a holiday one. */
+    /** Genre, collection, title or library words that make a movie a holiday one. */
     private static final Pattern HOLIDAY = Pattern.compile(
             "christmas|holiday|xmas|santa|hanukkah|thanksgiving|halloween", Pattern.CASE_INSENSITIVE);
+    /**
+     * Summary words that make a movie a holiday one. Plex's library list gives at most two
+     * genres a movie, so most Christmas movies are found only by their summary. Not
+     * "holiday", which in a summary as often means a vacation, nor "santa" (Santa Monica).
+     */
+    private static final Pattern HOLIDAY_SUMMARY = Pattern.compile(
+            "christmas|xmas|hanukkah|thanksgiving|halloween", Pattern.CASE_INSENSITIVE);
     private static final Pattern RATING_KEY = Pattern.compile("\\d{1,12}");
 
     /**
      * A movie as the wall shows it.
      *
-     * @param holiday   a holiday genre, collection or title
+     * @param holiday   a holiday genre, collection, title or library, or a summary naming a holiday
      * @param hasPoster a poster can be fetched from /movies/{key}/poster
      */
     public record Movie(String ratingKey, String title, Integer year, int minutes, String contentRating,
@@ -138,9 +145,11 @@ public class MovieNightService {
     }
 
     private static Movie toMovie(PlexMovie m) {
-        boolean holiday = Stream.concat(Stream.concat(m.genres().stream(), m.collections().stream()),
-                        Optional.ofNullable(m.title()).stream())
-                .anyMatch(tag -> HOLIDAY.matcher(tag).find());
+        boolean holiday = Stream.of(m.genres().stream(), m.collections().stream(),
+                        Optional.ofNullable(m.title()).stream(), Optional.ofNullable(m.library()).stream())
+                .flatMap(tags -> tags)
+                .anyMatch(tag -> HOLIDAY.matcher(tag).find())
+                || (m.summary() != null && HOLIDAY_SUMMARY.matcher(m.summary()).find());
         return new Movie(m.ratingKey(), m.title(), m.year(), m.minutes(), m.contentRating(), m.summary(),
                 m.watched(), holiday, m.thumbPath() != null);
     }

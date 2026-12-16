@@ -265,6 +265,59 @@ class FamilyInboxIntegrationTest {
     }
 
     @Test
+    void photosSentWithAVideoGmailPutOnDriveAreAddedWithoutTheVideo() throws Exception {
+        int before = photoCount();
+        // What Gmail's app writes for a video too large to attach (a real message, 2026-12-16).
+        hub.deliver(mail(DAD, GMAIL_VERIFIED, "<drive-video-1@example.com>", "", """
+                <https://drive.google.com/file/d/1-abc_DEF/view?usp=drivesdk>
+                20261211_215339.mp4
+                <https://drive.google.com/file/d/1-abc_DEF/view?usp=drivesdk>
+                """, jpegPart("a.jpg", jpeg(1200, 900)), jpegPart("b.jpg", jpeg(1200, 900))));
+
+        poller.pollNow();
+
+        assertThat(photoCount()).isEqualTo(before + 2);
+        assertThat(ScriptedReader.CALLS.get()).isZero();
+        assertThat(count("FamilyHub-Processed")).isEqualTo(1);
+        assertThat(detailOf("<drive-video-1@example.com>")).contains("2 photo(s) added", "videos are not taken");
+    }
+
+    @Test
+    void photosSentWithAnAttachedVideoAreAddedWithoutTheVideo() throws Exception {
+        int before = photoCount();
+        MimeBodyPart video = new MimeBodyPart();
+        video.setDataHandler(new DataHandler(new ByteArrayDataSource(new byte[] {1, 2, 3}, "video/mp4")));
+        video.setFileName("clip.mp4");
+        hub.deliver(mail(DAD, GMAIL_VERIFIED, "<video-1@example.com>", "", "",
+                jpegPart("a.jpg", jpeg(1200, 900)), video));
+
+        poller.pollNow();
+
+        assertThat(photoCount()).isEqualTo(before + 1);
+        assertThat(ScriptedReader.CALLS.get()).isZero();
+        assertThat(detailOf("<video-1@example.com>")).contains("1 photo(s) added", "videos are not taken");
+    }
+
+    @Test
+    void aDriveLinkStillGoesToTheReaderWithWordsOrWhenItIsNotAVideoOrPicture() throws Exception {
+        String link = "<https://drive.google.com/file/d/1-abc_DEF/view?usp=drivesdk>\n";
+        int number = 0;
+        for (String text : List.of(link + "clip.mp4\nThe recital is Friday at 6", link + "Recital Friday at 6, clip.mp4",
+                link + "flyer.pdf", link)) {
+            ScriptedReader.NEXT.set(events());
+            int before = photoCount();
+            int readerCalls = ScriptedReader.CALLS.get();
+            hub.deliver(mail(DAD, GMAIL_VERIFIED, "<drive-words-" + number++ + "@example.com>", "", text,
+                    jpegPart("a.jpg", jpeg(1200, 900))));
+
+            poller.pollNow();
+
+            assertThat(ScriptedReader.CALLS.get()).as(text).isEqualTo(readerCalls + 1);
+            assertThat(photoCount()).as(text).isEqualTo(before);
+        }
+    }
+
+    @Test
     void aStrangersMessageIsLabelledUnrecognisedAndNotRead() throws Exception {
         int before = photoCount();
         hub.deliver(mail("stranger@example.net", "mx.google.com; dmarc=pass header.from=example.net",
@@ -829,6 +882,11 @@ class FamilyInboxIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return JsonPath.read(body, "$.data.token");
+    }
+
+    private String detailOf(String messageId) {
+        Family family = familyRepository.findByUsername(FAMILY).orElseThrow();
+        return messageRepository.findByFamilyAndMessageId(family, messageId).orElseThrow().getDetail();
     }
 
     private int photoCount() throws Exception {

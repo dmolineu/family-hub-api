@@ -102,6 +102,13 @@ public class InboxService {
     private static final Pattern SIGNATURE = Pattern.compile(
             "(?im)^\\s*(sent from my .*|sent from (yahoo )?mail.*|get outlook for .*|sent via .*)\\s*$");
 
+    /** A Google Drive link: Gmail writes one into the message for a video too large to attach. */
+    private static final Pattern DRIVE_LINK = Pattern.compile(
+            "(?i)<?https://(drive|docs)\\.google\\.com/[^\\s<>]+>?");
+    /** A line that is only a video's or picture's file name, as Gmail writes beside its Drive link; with spaces it may be words. */
+    private static final Pattern MEDIA_NAME = Pattern.compile(
+            "(?im)^\\h*\\S+\\.(mp4|mov|m4v|3gp|avi|mkv|webm|jpe?g|png|heic|heif)\\h*$");
+
     private final InboxProperties properties;
     private final InboxMessageRepository messages;
     private final InboxSenderRepository senders;
@@ -167,7 +174,7 @@ public class InboxService {
             List<MailContent.Attachment> pictures = content.attachments().stream().filter(InboxService::isPicture)
                     .toList();
             if (isPhotoMessage(mail.subject(), content, pictures)) {
-                return addPhotos(family, mail, pictures);
+                return addPhotos(family, mail, pictures, leavesSomethingOut(content));
             }
             if (!reader.available()) {
                 record(family, mail, InboxOutcome.UNPROCESSED, "Has words or files to read, which needs the reader");
@@ -214,6 +221,8 @@ public class InboxService {
      * "#photo" says so; otherwise only pictures with no words of the sender's own. A
      * subject saying "event" counts as words, with or without the "#" (user, 2026-11-01):
      * "Add event" on a shared screenshot means a flyer, not a photo for the frame.
+     * Videos, attached or put on Drive by Gmail, are no words either (user, 2026-12-16):
+     * the photos they came with are taken and the videos are not.
      */
     private static boolean isPhotoMessage(String subject, MailContent content, List<MailContent.Attachment> pictures) {
         if (pictures.isEmpty()) {
@@ -226,11 +235,35 @@ public class InboxService {
         if (EVENT_WORD.matcher(tags).find() || tags.contains("#recipe")) {
             return false;
         }
-        boolean onlyPictures = pictures.size() == content.attachments().size();
-        return onlyPictures && SIGNATURE.matcher(content.text()).replaceAll("").isBlank();
+        boolean onlyMedia = content.attachments().stream().allMatch(file -> isPicture(file) || isVideo(file));
+        return onlyMedia && hasNoWords(content.text());
     }
 
-    private String addPhotos(Family family, ReceivedMail mail, List<MailContent.Attachment> pictures) {
+    /**
+     * Whether the text is only a phone's signature or Gmail's Drive links to videos and
+     * pictures. A link whose file is not named as one may be a flyer, so it is for the reader.
+     */
+    private static boolean hasNoWords(String text) {
+        String words = SIGNATURE.matcher(text).replaceAll("");
+        if (!DRIVE_LINK.matcher(words).find()) {
+            return words.isBlank();
+        }
+        String withoutLinks = DRIVE_LINK.matcher(words).replaceAll("");
+        return MEDIA_NAME.matcher(withoutLinks).find()
+                && MEDIA_NAME.matcher(withoutLinks).replaceAll("").isBlank();
+    }
+
+    private static boolean isVideo(MailContent.Attachment attachment) {
+        return attachment.contentType().startsWith("video/");
+    }
+
+    private static boolean leavesSomethingOut(MailContent content) {
+        return content.attachments().stream().anyMatch(InboxService::isVideo)
+                || DRIVE_LINK.matcher(content.text()).find();
+    }
+
+    private String addPhotos(Family family, ReceivedMail mail, List<MailContent.Attachment> pictures,
+                             boolean leftOut) {
         InboxMessage message = record(family, mail, InboxOutcome.PHOTOS, null);
         int added = 0;
         List<String> problems = new ArrayList<>();
@@ -248,6 +281,9 @@ public class InboxService {
         }
         if (pictures.size() > MAX_PHOTOS_PER_MESSAGE) {
             problems.add("only the first " + MAX_PHOTOS_PER_MESSAGE + " photos are taken from one message");
+        }
+        if (leftOut) {
+            problems.add("videos are not taken, nor files on Google Drive");
         }
         message.setDetail(truncate(added + " photo(s) added" + (problems.isEmpty() ? "" : "; " + problems)));
         if (added == 0) {

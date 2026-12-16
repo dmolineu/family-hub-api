@@ -16,7 +16,7 @@ public final class ThermostatDtos {
                                      Integer humidity, String mode, List<String> modes, String action,
                                      Double target, Double targetLow, Double targetHigh, String preset,
                                      List<String> presets, List<ThermostatReading.Room> rooms,
-                                     double minTarget, double maxTarget) {}
+                                     double heatMin, double heatMax, double coolMin, double coolMax) {}
 
     /** {@code target} when heating or cooling; {@code low} and {@code high} in auto. */
     public record TargetRequest(Double target, Double low, Double high) {}

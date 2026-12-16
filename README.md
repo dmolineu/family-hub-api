@@ -40,8 +40,8 @@
 >   from the EXIF orientation. HEIC files are counted but not shown (no decoder in the JVM).
 > - The household's thermostat (`/api/thermostat`) through its own Home Assistant
 >   (`HOME_ASSISTANT_URL`, `HOME_ASSISTANT_TOKEN`, `HOME_ASSISTANT_FAMILY`; off until all are
->   set): one family sees it, changes need a parent and stay within 60-80 °F, and parents are
->   alerted when a reading is below 55 or above 85 °F or it is offline for 30 minutes.
+>   set): one family sees it, changes need a parent and stay within 55-72 °F for heating and
+>   70-83 °F for cooling, and parents are alerted when a reading is below 50 or above 85 °F or it is offline for 30 minutes.
 > - CI builds a multi-arch image (amd64 + arm64) and needs no repository secrets; the
 >   release-please and add-to-project workflows are gone because this repo is push-mirrored
 >   from Gitea to GitHub.

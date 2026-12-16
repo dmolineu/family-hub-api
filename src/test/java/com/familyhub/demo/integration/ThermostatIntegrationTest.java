@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The thermostat through Home Assistant (user, 2026-12-15): anyone in the household may
- * look; changes need a parent, and stay between 60 and 80 °F. Shares the Movie Night tests'
+ * look; changes need a parent, and stay within 55 to 72 °F for heating and 70 to 83 °F for cooling. Shares the Movie Night tests'
  * Spring context (same annotations), because the test database allows only so many.
  */
 @SpringBootTest(properties = {MovieNightFakes.PLEX_URL, MovieNightFakes.PLEX_TOKEN,
@@ -79,8 +79,10 @@ class ThermostatIntegrationTest {
                 .andExpect(jsonPath("$.data.mode").value("heat"))
                 .andExpect(jsonPath("$.data.action").value("heating"))
                 .andExpect(jsonPath("$.data.target").value(71.0))
-                .andExpect(jsonPath("$.data.minTarget").value(60.0))
-                .andExpect(jsonPath("$.data.maxTarget").value(80.0))
+                .andExpect(jsonPath("$.data.heatMin").value(55.0))
+                .andExpect(jsonPath("$.data.heatMax").value(72.0))
+                .andExpect(jsonPath("$.data.coolMin").value(70.0))
+                .andExpect(jsonPath("$.data.coolMax").value(83.0))
                 .andExpect(jsonPath("$.data.modes", contains("auto", "heat", "cool", "off")))
                 .andExpect(jsonPath("$.data.presets", contains("home", "away", "sleep")))
                 .andExpect(jsonPath("$.data.rooms[0].name").value("Bedroom"))
@@ -132,17 +134,32 @@ class ThermostatIntegrationTest {
         assertThat(thermostat.sent).containsExactly("target 68.5");
     }
 
+    /** The user's limits, 2026-12-15: 55 to 72 for heating, 70 to 83 for cooling. */
     @Test
-    void onlySixtyToEightyIsAccepted() throws Exception {
+    void heatingTakesFiftyFiveToSeventyTwo() throws Exception {
         String pass = parentPass();
-        for (String bad : new String[]{"{\"target\": 59.9}", "{\"target\": 80.1}", "{\"target\": -5}", "{}",
+        for (String bad : new String[]{"{\"target\": 54.9}", "{\"target\": 72.1}", "{\"target\": -5}", "{}",
                 "{\"target\": null}", "{\"low\": 66, \"high\": 75}"}) {
             mockMvc.perform(change(home, "target", bad, pass)).andExpect(status().isBadRequest());
         }
         assertThat(thermostat.sent).isEmpty();
-        mockMvc.perform(change(home, "target", "{\"target\": 60}", pass)).andExpect(status().isOk());
-        mockMvc.perform(change(home, "target", "{\"target\": 80}", pass)).andExpect(status().isOk());
-        assertThat(thermostat.sent).containsExactly("target 60.0", "target 80.0");
+        mockMvc.perform(change(home, "target", "{\"target\": 55}", pass)).andExpect(status().isOk());
+        mockMvc.perform(change(home, "target", "{\"target\": 72}", pass)).andExpect(status().isOk());
+        assertThat(thermostat.sent).containsExactly("target 55.0", "target 72.0");
+    }
+
+    @Test
+    void coolingTakesSeventyToEightyThree() throws Exception {
+        thermostat.mode = "cool";
+        String pass = parentPass();
+        for (String bad : new String[]{"{\"target\": 69.9}", "{\"target\": 83.1}"}) {
+            mockMvc.perform(change(home, "target", bad, pass))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Choose a temperature from 70 to 83 °F for cooling."));
+        }
+        mockMvc.perform(change(home, "target", "{\"target\": 70}", pass)).andExpect(status().isOk());
+        mockMvc.perform(change(home, "target", "{\"target\": 83}", pass)).andExpect(status().isOk());
+        assertThat(thermostat.sent).containsExactly("target 70.0", "target 83.0");
     }
 
     @Test
@@ -152,7 +169,8 @@ class ThermostatIntegrationTest {
         thermostat.low = 66.0;
         thermostat.high = 75.0;
         String pass = parentPass();
-        for (String bad : new String[]{"{\"low\": 59, \"high\": 75}", "{\"low\": 66, \"high\": 81}",
+        for (String bad : new String[]{"{\"low\": 54, \"high\": 75}", "{\"low\": 66, \"high\": 84}",
+                "{\"low\": 73, \"high\": 80}", "{\"low\": 60, \"high\": 69}",
                 "{\"low\": 75, \"high\": 66}", "{\"low\": 70, \"high\": 74}", "{\"low\": 66}", "{\"target\": 70}"}) {
             mockMvc.perform(change(home, "target", bad, pass)).andExpect(status().isBadRequest());
         }

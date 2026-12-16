@@ -22,7 +22,7 @@ import java.util.function.Consumer;
 /**
  * The thermostat on the hub (user, 2026-12-15): anyone in the household sees it; changing
  * it needs a parent (a typed PIN on the wall, nothing on a trusted phone); and the hub
- * only accepts targets between 60 and 80 °F. Only the configured family has it.
+ * only accepts targets from 55 to 72 °F for heating and 70 to 83 °F for cooling. Only the configured family has it.
  */
 @Slf4j
 @Service
@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 public class ThermostatService {
     private static final String TOPIC = "thermostat";
     private static final String AUTO = "auto";
+    private static final String COOL = "cool";
     private static final String OFF = "off";
     private static final String SCHEDULE = "schedule";
     /** The comfort settings the hub offers; a thermostat can have more of its own. */
@@ -46,7 +47,8 @@ public class ThermostatService {
     public ThermostatResponse view(Family family) {
         if (!hasThermostat(family)) {
             return new ThermostatResponse(false, false, null, null, null, null, List.of(), null, null, null, null,
-                    null, List.of(), List.of(), properties.getMinTarget(), properties.getMaxTarget());
+                    null, List.of(), List.of(), properties.getHeatMin(), properties.getHeatMax(),
+                properties.getCoolMin(), properties.getCoolMax());
         }
         try {
             return client.read().map(this::response).orElseGet(this::offline);
@@ -71,15 +73,16 @@ public class ThermostatService {
             }
             TargetRequest wanted = request == null ? new TargetRequest(null, null, null) : request;
             if (AUTO.equals(reading.mode())) {
-                double low = withinLimits(wanted.low());
-                double high = withinLimits(wanted.high());
+                double low = heatTarget(wanted.low());
+                double high = coolTarget(wanted.high());
                 if (high - low < leastGap(reading)) {
                     throw new BadRequestException("Keep at least " + Math.round(leastGap(reading))
                             + " degrees between the two temperatures.");
                 }
                 client.setRange(reading.entityId(), low, high);
             } else {
-                client.setTarget(reading.entityId(), withinLimits(wanted.target()));
+                client.setTarget(reading.entityId(),
+                        COOL.equals(reading.mode()) ? coolTarget(wanted.target()) : heatTarget(wanted.target()));
             }
         });
     }
@@ -141,10 +144,18 @@ public class ThermostatService {
         return properties.isEnabled() && properties.getFamilyUsername().equals(family.getUsername());
     }
 
-    private double withinLimits(Double value) {
-        if (value == null || !(value >= properties.getMinTarget() && value <= properties.getMaxTarget())) {
-            throw new BadRequestException("Choose a temperature from " + Math.round(properties.getMinTarget())
-                    + " to " + Math.round(properties.getMaxTarget()) + " °F.");
+    private double heatTarget(Double value) {
+        return within(value, properties.getHeatMin(), properties.getHeatMax(), "heating");
+    }
+
+    private double coolTarget(Double value) {
+        return within(value, properties.getCoolMin(), properties.getCoolMax(), "cooling");
+    }
+
+    private static double within(Double value, double min, double max, String what) {
+        if (value == null || !(value >= min && value <= max)) {
+            throw new BadRequestException("Choose a temperature from " + Math.round(min) + " to " + Math.round(max)
+                    + " °F for " + what + ".");
         }
         return value;
     }
@@ -164,11 +175,13 @@ public class ThermostatService {
     private ThermostatResponse response(ThermostatReading r) {
         return new ThermostatResponse(true, r.online(), r.name(), r.temperature(), r.humidity(), r.mode(), r.modes(),
                 r.action(), r.target(), r.targetLow(), r.targetHigh(), r.preset(), offered(r), r.rooms(),
-                properties.getMinTarget(), properties.getMaxTarget());
+                properties.getHeatMin(), properties.getHeatMax(),
+                properties.getCoolMin(), properties.getCoolMax());
     }
 
     private ThermostatResponse offline() {
         return new ThermostatResponse(true, false, null, null, null, null, List.of(), null, null, null, null, null,
-                List.of(), List.of(), properties.getMinTarget(), properties.getMaxTarget());
+                List.of(), List.of(), properties.getHeatMin(), properties.getHeatMax(),
+                properties.getCoolMin(), properties.getCoolMax());
     }
 }

@@ -28,12 +28,16 @@ public class HomeAssistantProperties {
     private Duration connectTimeout = Duration.ofSeconds(3);
     /** A change goes on to the thermostat maker's servers before Home Assistant answers. */
     private Duration readTimeout = Duration.ofSeconds(20);
-    /** The lowest target the hub accepts. */
-    private double minTarget = 60;
-    /** The highest target the hub accepts. */
-    private double maxTarget = 80;
-    /** Parents are told when any reading is below this. */
-    private double coldAlert = 55;
+    /** The lowest target the hub accepts for heating (user, 2026-12-15, as the next three). */
+    private double heatMin = 55;
+    /** The highest target the hub accepts for heating. */
+    private double heatMax = 72;
+    /** The lowest target the hub accepts for cooling. */
+    private double coolMin = 70;
+    /** The highest target the hub accepts for cooling. */
+    private double coolMax = 83;
+    /** Parents are told when any reading is below this; under heatMin, or a house held there would raise it. */
+    private double coldAlert = 50;
     /** Parents are told when any reading is above this. */
     private double hotAlert = 85;
     /** How long the thermostat may go without answering before parents are told. */

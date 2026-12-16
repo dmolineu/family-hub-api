@@ -27,7 +27,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Parents hear once when the house is below 55 or above 85 °F, or the thermostat has not
+ * Parents hear once when the house is below 50 or above 85 °F, or the thermostat has not
  * answered for 30 minutes; again every 6 hours while it lasts; and afresh after it was fine.
  */
 class ThermostatMonitorTest {
@@ -53,16 +53,16 @@ class ThermostatMonitorTest {
 
     @Test
     void aNormalHouseIsQuiet() {
-        reads(55.0, 85.0);
+        reads(50.0, 85.0);
         monitor.check();
         verifyNoInteractions(alerts);
     }
 
     @Test
     void aColdRoomIsNamed() {
-        reads(60.0, 54.6);
+        reads(60.0, 49.6);
         monitor.check();
-        verify(alerts).notifyParents(eq(family), eq(COLD), contains("Bedroom is 55 °F"),
+        verify(alerts).notifyParents(eq(family), eq(COLD), contains("Bedroom is 50 °F"),
                 eq("/?alerts=thermostat"), eq("familyhub-thermostat-cold"));
     }
 
@@ -75,21 +75,21 @@ class ThermostatMonitorTest {
 
     @Test
     void itIsNotRepeatedEveryMinute() {
-        reads(50.0, 70.0);
+        reads(45.0, 70.0);
         monitor.check();
         clock.advance(Duration.ofMinutes(1));
         monitor.check();
         // Hovering around the limit is the same cold spell.
-        reads(55.5, 70.0);
+        reads(50.5, 70.0);
         monitor.check();
-        reads(54.9, 70.0);
+        reads(49.9, 70.0);
         monitor.check();
         verifyTold(COLD, 1);
     }
 
     @Test
     void itIsRepeatedEverySixHoursWhileItLasts() {
-        reads(50.0, 70.0);
+        reads(45.0, 70.0);
         monitor.check();
         clock.advance(Duration.ofHours(6).minusSeconds(1));
         monitor.check();
@@ -101,11 +101,11 @@ class ThermostatMonitorTest {
 
     @Test
     void aNewColdSpellIsToldAgain() {
-        reads(50.0, 70.0);
+        reads(45.0, 70.0);
         monitor.check();
-        reads(57.0, 70.0);
+        reads(52.0, 70.0);
         monitor.check();
-        reads(54.0, 70.0);
+        reads(49.0, 70.0);
         monitor.check();
         verifyTold(COLD, 2);
     }

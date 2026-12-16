@@ -96,6 +96,10 @@ public class SportsGame {
     @Column(length = 200)
     private String situation;
 
+    /** The season whose win-loss record this game counts toward; null when it counts toward none. */
+    @Column(name = "record_season")
+    private Integer recordSeason;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 }

@@ -27,6 +27,8 @@ import java.util.Set;
  */
 @Component
 public class CollegeBasketballDataProvider implements SportsDataProvider {
+    /** A college record includes conference and national tournaments, but not preseason games. */
+    private static final Set<String> RECORD_SEASON_TYPES = Set.of("regular", "postseason");
     /** Games that went past the two halves. */
     private static final int REGULATION_HALVES = 2;
     private static final int MAX_BROADCASTS = 3;
@@ -170,7 +172,10 @@ public class CollegeBasketballDataProvider implements SportsDataProvider {
                 textOrNull(game, "venue"),
                 channels.getOrDefault(id, Set.of()).stream().limit(MAX_BROADCASTS).toList(),
                 state,
-                detail);
+                detail)
+                // The source names a season for the year it ends, the app for the year it starts.
+                .withRecordSeason(RECORD_SEASON_TYPES.contains(game.path("seasonType").asText(""))
+                        && game.path("season").isNumber() ? game.path("season").asInt() - 1 : null);
     }
 
     /** A side named by its school, as a family says it ("San Diego State vs Gonzaga"). */

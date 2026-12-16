@@ -68,7 +68,9 @@ class MlbStatsApiProviderTest {
                 // The regular season and the postseason, not spring training or exhibitions.
                 .andExpect(queryParam("gameType", "R%2CF%2CD%2CL%2CW"))
                 .andExpect(queryParam("hydrate", containsString("broadcasts")))
-                .andRespond(withSuccess(fixture("schedule.json"), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(fixture("schedule.json")
+                        .replace("\"gamePk\": 900001, \"gameType\": \"R\"", "\"gamePk\": 900001, \"gameType\": \"D\""),
+                        MediaType.APPLICATION_JSON));
 
         Map<String, ProviderGame> games = provider.schedule(SportsLeague.MLB, "135",
                         LocalDate.of(2027, 4, 1), LocalDate.of(2027, 4, 30)).stream()
@@ -104,6 +106,9 @@ class MlbStatsApiProviderTest {
 
         assertThat(games.get("900005").state()).isEqualTo(GameState.FINAL);
         assertThat(games.get("900005").detail()).isEqualTo("Final/10");
+        assertThat(games.get("900005").recordSeason()).isEqualTo(2027);
+        // A playoff game.
+        assertThat(games.get("900001").recordSeason()).isNull();
     }
 
     @Test

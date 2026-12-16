@@ -122,6 +122,9 @@ class CollegeFootballDataProviderTest {
 
         // A bowl game against a team outside the list: no abbreviation, no channel yet.
         ProviderGame bowl = games.get("401004");
+        // A college record includes the bowl game.
+        assertThat(bowl.recordSeason()).isEqualTo(2026);
+        assertThat(overtime.recordSeason()).isEqualTo(2026);
         assertThat(bowl.home()).isEqualTo(new GameSide("62", "Hawai'i", null, null));
         assertThat(bowl.broadcasts()).isEmpty();
         server.verify();

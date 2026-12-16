@@ -264,11 +264,33 @@ class SportsIntegrationTest {
         Registered f = register();
         follow(f, "135");
         LocalDate today = LocalDate.now(ZoneId.of("America/Los_Angeles"));
-        verify(mlb).schedule(eq(SportsLeague.MLB), eq("135"), eq(today.minusDays(120)), any());
+        LocalDate seasonStart = SportsLeague.MLB.seasonStart(today);
+        LocalDate weekAgo = today.minusDays(7);
+        verify(mlb).schedule(eq(SportsLeague.MLB), eq("135"),
+                eq(seasonStart.isBefore(weekAgo) ? seasonStart : weekAgo), any());
 
         // The daily pass syncs every family's teams (other tests' too), so at least once.
         livePoller.syncAll();
         verify(mlb, atLeastOnce()).schedule(eq(SportsLeague.MLB), eq("135"), eq(today.minusDays(7)), any());
+    }
+
+    @Test
+    void aGameKeepsTheSeasonItCountsTowardWhenALiveSourceDoesNotSayIt() throws Exception {
+        Registered f = register();
+        given(mlb.schedule(eq(SportsLeague.MLB), eq("135"), any(), any())).willReturn(List.of(
+                game("g-live", now.minus(1, ChronoUnit.HOURS), GameState.LIVE, 1, 2, "Top 5th").withRecordSeason(2026),
+                game("g-tomorrow", tomorrow, GameState.SCHEDULED, null, null, null)));
+        String teamId = follow(f, "135");
+
+        given(mlb.games(eq(SportsLeague.MLB), anyCollection())).willReturn(List.of(
+                game("g-live", now.minus(1, ChronoUnit.HOURS), GameState.FINAL, 1, 2, "Final")));
+        livePoller.refresh();
+
+        mockMvc.perform(get("/api/sports/teams/{id}/games", teamId).header("Authorization", "Bearer " + f.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].state").value("FINAL"))
+                .andExpect(jsonPath("$.data[0].recordSeason").value(2026))
+                .andExpect(jsonPath("$.data[1].recordSeason").doesNotExist());
     }
 
     @Test

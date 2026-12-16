@@ -88,10 +88,16 @@ class BalldontlieProviderTest {
                 .andExpect(queryParam("team_ids%5B%5D", "5"))
                 .andExpect(queryParam("start_date", "2027-01-01"))
                 .andExpect(queryParam("end_date", "2027-01-31"))
-                .andRespond(withSuccess(fixture("games-team-page1.json"), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(fixture("games-team-page1.json")
+                        .replace("\"period\": 3,", "\"period\": 3, \"ist_stage\": \"East Group A\","),
+                        MediaType.APPLICATION_JSON));
         server.expect(requestTo(startsWith("https://api.balldontlie.io/v1/games")))
                 .andExpect(queryParam("cursor", "1002"))
-                .andRespond(withSuccess(fixture("games-team-page2.json"), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(fixture("games-team-page2.json")
+                        .replace("\"period\": 2, \"time\": \" \", \"postseason\": false",
+                                "\"period\": 2, \"time\": \" \", \"postseason\": true")
+                        .replace("\"postponed\": true,", "\"postponed\": true, \"ist_stage\": \"Championship\","),
+                        MediaType.APPLICATION_JSON));
 
         Map<String, ProviderGame> games = provider.schedule(SportsLeague.NBA, "5",
                         LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31)).stream()
@@ -118,6 +124,11 @@ class BalldontlieProviderTest {
         ProviderGame overtime = games.get("1003");
         assertThat(overtime.state()).isEqualTo(GameState.FINAL);
         assertThat(overtime.detail()).isEqualTo("Final/OT");
+        assertThat(overtime.recordSeason()).isEqualTo(2026);
+        // Neither a playoff game nor the NBA Cup's final counts; other Cup games do.
+        assertThat(games.get("1004").recordSeason()).isNull();
+        assertThat(games.get("1005").recordSeason()).isNull();
+        assertThat(live.recordSeason()).isEqualTo(2026);
         assertThat(overtime.clock()).isNull();
         assertThat(overtime.situation()).isEmpty();
 

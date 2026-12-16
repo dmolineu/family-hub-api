@@ -122,10 +122,14 @@ public class SportsSyncService {
         ZoneId zone = ZoneId.of(FamilyTimezoneResolver.resolveStoredTimezoneOrDefault(team.getFamily().getTimezone()));
         LocalDate today = LocalDate.now(clock.withZone(zone));
         Instant now = Instant.now(clock);
-        int daysBehind = team.getLastSyncedAt() == null
-                ? properties.getFirstSyncDaysBehind() : properties.getScheduleDaysBehind();
+        // A first sync reads the whole season, so the Sports page's results and record are
+        // complete from day one; played games stay in the cache, so later ones need only
+        // the last few days.
+        LocalDate recent = today.minusDays(properties.getScheduleDaysBehind());
+        LocalDate seasonStart = team.getLeague().seasonStart(today);
+        LocalDate from = team.getLastSyncedAt() == null && seasonStart.isBefore(recent) ? seasonStart : recent;
         List<ProviderGame> games = provider.schedule(team.getLeague(), team.getProviderTeamId(),
-                today.minusDays(daysBehind), today.plusDays(properties.getScheduleDaysAhead()));
+                from, today.plusDays(properties.getScheduleDaysAhead()));
         for (ProviderGame game : games) {
             SportsGame cached = sportsGameRepository
                     .findByFamilyAndLeagueAndProviderGameId(team.getFamily(), team.getLeague(), game.id())
@@ -176,6 +180,10 @@ public class SportsSyncService {
         cached.setVenue(game.venue());
         cached.setBroadcasts(game.broadcasts() == null || game.broadcasts().isEmpty()
                 ? null : String.join("\n", game.broadcasts()));
+        // Football's live source does not tell which games count, so it never clears this.
+        if (game.recordSeason() != null) {
+            cached.setRecordSeason(game.recordSeason());
+        }
         if (!behind) {
             cached.setHomeScore(game.home().score());
             cached.setAwayScore(game.away().score());

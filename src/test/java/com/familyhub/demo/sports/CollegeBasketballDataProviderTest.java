@@ -100,6 +100,8 @@ class CollegeBasketballDataProviderTest {
         assertThat(overtime.away()).isEqualTo(new GameSide("302", "Gonzaga", "GONZ", 78));
         assertThat(overtime.state()).isEqualTo(GameState.FINAL);
         assertThat(overtime.detail()).isEqualTo("Final/OT");
+        // The source names a season for the year it ends; the app for the year it starts.
+        assertThat(overtime.recordSeason()).isEqualTo(2026);
         assertThat(overtime.venue()).isEqualTo("Example Arena");
         // Television once each; not the radio station.
         assertThat(overtime.broadcasts()).containsExactly("EXTV");

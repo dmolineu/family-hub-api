@@ -153,6 +153,7 @@ public class SportsGameService {
                 game.getClock(),
                 game.getSituation() == null ? List.of() : Arrays.asList(game.getSituation().split("\n")),
                 game.getFinalAt(),
+                game.getRecordSeason(),
                 game.getUpdatedAt()
         );
     }

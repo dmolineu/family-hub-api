@@ -40,7 +40,7 @@ public class NflverseProvider implements SportsDataProvider {
     private final Clock clock;
     private Files files;
 
-    private record Game(String id, int season, LocalDate day, LocalTime time, String home, String away,
+    private record Game(String id, int season, boolean regularSeason, LocalDate day, LocalTime time, String home, String away,
                         Integer homeScore, Integer awayScore, boolean overtime, String stadium) {}
 
     private record Team(String abbreviation, String name, String nickname, String logoUrl) {}
@@ -154,6 +154,7 @@ public class NflverseProvider implements SportsDataProvider {
         return new Game(
                 row.get("game_id"),
                 season,
+                "REG".equals(row.get("game_type")),
                 LocalDate.parse(row.get("gameday")),
                 time.isBlank() ? null : LocalTime.parse(time),
                 row.get("home_team"),
@@ -178,7 +179,8 @@ public class NflverseProvider implements SportsDataProvider {
                 game.stadium(),
                 List.of(),
                 played ? GameState.FINAL : GameState.SCHEDULED,
-                played ? (game.overtime() ? "Final/OT" : "Final") : null);
+                played ? (game.overtime() ? "Final/OT" : "Final") : null)
+                .withRecordSeason(game.regularSeason() ? game.season() : null);
     }
 
     private static GameSide side(String abbreviation, Integer score, Map<String, Team> teams) {

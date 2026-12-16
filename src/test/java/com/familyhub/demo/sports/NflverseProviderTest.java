@@ -77,6 +77,16 @@ class NflverseProviderTest {
     }
 
     @Test
+    void playoffGamesStayOutOfTheRecord() throws IOException {
+        server.expect(requestTo(GAMES_URL)).andRespond(withSuccess(
+                fixture("games.csv").replace("2025_18_LAC_KC,2025,REG,", "2025_18_LAC_KC,2025,WC,"), CSV));
+        server.expect(requestTo(TEAMS_URL)).andRespond(withSuccess(fixture("teams.csv"), CSV));
+
+        assertThat(provider.schedule(SportsLeague.NFL, "KC", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31)))
+                .singleElement().extracting(ProviderGame::recordSeason).isNull();
+    }
+
+    @Test
     void readsATeamsGamesWithKickoffsInEasternTime() throws IOException {
         expectFiles(ExpectedCount.once());
 
@@ -94,6 +104,7 @@ class NflverseProviderTest {
         assertThat(won.away()).isEqualTo(new GameSide("KC", "Kansas City Chiefs", "KC", 27));
         assertThat(won.state()).isEqualTo(GameState.FINAL);
         assertThat(won.detail()).isEqualTo("Final/OT");
+        assertThat(won.recordSeason()).isEqualTo(2026);
         assertThat(won.venue()).isEqualTo("Example Bowl");
         assertThat(won.broadcasts()).isEmpty();
 

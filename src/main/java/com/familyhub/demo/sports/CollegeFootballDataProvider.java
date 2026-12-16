@@ -32,6 +32,8 @@ import java.util.TreeSet;
 public class CollegeFootballDataProvider implements SportsDataProvider {
     /** Divisions a family is likely to follow; Division II and III are left out of the search. */
     private static final Set<String> CLASSIFICATIONS = Set.of("fbs", "fcs");
+    /** A college record includes the postseason's bowls and playoffs, but not spring or all-star games. */
+    private static final Set<String> RECORD_SEASON_TYPES = Set.of("regular", "postseason");
     private static final int REGULATION_QUARTERS = 4;
     private static final int MAX_BROADCASTS = 3;
     /** From June the coming season's schedule is read as well as the one before it. */
@@ -174,7 +176,9 @@ public class CollegeFootballDataProvider implements SportsDataProvider {
                 textOrNull(game, "venue"),
                 channels.getOrDefault(id, Set.of()).stream().limit(MAX_BROADCASTS).toList(),
                 completed ? GameState.FINAL : GameState.SCHEDULED,
-                completed ? (overtime ? "Final/OT" : "Final") : null);
+                completed ? (overtime ? "Final/OT" : "Final") : null)
+                .withRecordSeason(RECORD_SEASON_TYPES.contains(game.path("seasonType").asText(""))
+                        && game.path("season").isNumber() ? game.path("season").asInt() : null);
     }
 
     /** A side named by its school, as a family says it ("San Diego State vs Nevada"). */

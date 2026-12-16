@@ -18,6 +18,8 @@ import java.util.UUID;
  * @param clock      the provider's game clock while live; null where the source has none
  * @param situation  short lines for the overlay ("2 outs", "Bonus: CHI"); empty for none
  * @param finalAt    when the server first saw the game final; the overlay's "Final" card lingers from here
+ * @param recordSeason the season whose win-loss record this game counts toward, named for the year it
+ *                   starts; null when it does not count (a playoff game, say)
  * @param updatedAt  when the game was last read from its source, so a device can say how fresh it is
  */
 public record SportsGameResponse(
@@ -39,6 +41,7 @@ public record SportsGameResponse(
         String clock,
         List<String> situation,
         Instant finalAt,
+        Integer recordSeason,
         Instant updatedAt
 ) {
 

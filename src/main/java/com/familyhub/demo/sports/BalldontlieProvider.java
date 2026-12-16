@@ -184,7 +184,18 @@ public class BalldontlieProvider implements SportsDataProvider {
                 state,
                 detail(state, period, halftime),
                 clockText,
-                situation);
+                situation,
+                recordSeason(game));
+    }
+
+    /**
+     * A team's record is its regular season: not the playoffs, and not the NBA Cup's final,
+     * the one Cup game the league leaves out of the standings.
+     */
+    private static Integer recordSeason(JsonNode game) {
+        boolean counts = !game.path("postseason").asBoolean(false)
+                && !"Championship".equalsIgnoreCase(game.path("ist_stage").asText(""));
+        return counts && game.path("season").isNumber() ? game.path("season").asInt() : null;
     }
 
     /** {@code status_state} first; older games without it fall back to the status text. */

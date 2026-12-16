@@ -28,6 +28,7 @@ public class MlbStatsApiProvider implements SportsDataProvider {
     /** Regular season and every postseason round; not spring training or exhibitions. */
     private static final String GAME_TYPES = "R,F,D,L,W";
     private static final String HYDRATE = "broadcasts(all),linescore,team,venue";
+    private static final String REGULAR_SEASON = "R";
     private static final int MAX_BROADCASTS = 3;
 
     private final RestClient restClient;
@@ -171,8 +172,15 @@ public class MlbStatsApiProvider implements SportsDataProvider {
                 state,
                 detail(state, status, game.path("linescore")),
                 null,
-                state == GameState.LIVE ? situation(game.path("linescore")) : List.of()
+                state == GameState.LIVE ? situation(game.path("linescore")) : List.of(),
+                recordSeason(game)
         );
+    }
+
+    /** A team's record is its regular season; playoff games stay out of it. */
+    private static Integer recordSeason(JsonNode game) {
+        String season = textOrNull(game, "season");
+        return season != null && REGULAR_SEASON.equals(game.path("gameType").asText()) ? Integer.valueOf(season) : null;
     }
 
     /** The overlay's essentials: outs, runners and the count, as "1 out", "Runner on 2nd", "2-1". */

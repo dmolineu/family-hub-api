@@ -17,7 +17,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * A fake Plex and a fake Seerr for the Movie Night tests. Both test classes import this one
+ * A fake Plex and a fake Seerr for the Movie Night tests, and a fake thermostat for
+ * {@link ThermostatIntegrationTest}. The test classes import this one
  * config with the same properties ({@link #PROPERTIES}), so they share one Spring context:
  * every distinct context keeps its own pool of database connections, and the test database
  * allows only so many.
@@ -87,5 +88,11 @@ class MovieNightFakes {
                     MovieNightFakes.SENT.add(tmdbId);
                 }
             };
+        }
+
+        @Bean
+        @Primary
+        FakeThermostatClient fakeThermostatClient() {
+            return new FakeThermostatClient();
         }
 }

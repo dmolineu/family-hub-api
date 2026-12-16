@@ -57,3 +57,7 @@ photos:
   source-index-cron: "-"
   # Tests choose their HEIC decoder; a heif-dec installed on the machine is not used.
   heic-decoder: "-"
+
+home-assistant:
+  # Tests check the thermostat themselves; the minute-by-minute check never fires on its own.
+  check-initial-delay: PT1H

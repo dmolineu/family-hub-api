@@ -89,6 +89,14 @@ seerr:
   url: ${SEERR_URL:}
   api-key: ${SEERR_API_KEY:}
 
+# The household's thermostat, through its Home Assistant. Off until all three are set. The
+# token belongs to a Home Assistant user without admin rights; the family is the one
+# household that sees and changes the thermostat.
+home-assistant:
+  url: ${HOME_ASSISTANT_URL:}
+  token: ${HOME_ASSISTANT_TOKEN:}
+  family-username: ${HOME_ASSISTANT_FAMILY:}
+
 # The family's Mealie recipe box. Off until all three are set. The token belongs to a
 # Mealie "wall" user (no admin rights) and stays on this server: browsers only get web-url.
 mealie:

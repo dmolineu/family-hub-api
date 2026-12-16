@@ -81,6 +81,8 @@ autodraft:
 plex:
   url: ${PLEX_URL:}
   token: ${PLEX_TOKEN:}
+  # Libraries left out, by folder name (comma-separated): smaller copies of movies in the others.
+  skip-folders: ${PLEX_SKIP_FOLDERS:movies-small}
 
 # Movie Night "ask for a movie": the family's Seerr. Off until both are set. The key stays
 # on this server; requests made with it count as Seerr's admin's, so a kid's ask reaches

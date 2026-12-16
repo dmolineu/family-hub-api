@@ -27,10 +27,11 @@ import static org.hamcrest.Matchers.startsWith;
 class HttpPlexClientTest {
     private MockRestServiceServer server;
     private HttpPlexClient client;
+    private PlexProperties properties;
 
     @BeforeEach
     void setUp() {
-        PlexProperties properties = new PlexProperties();
+        properties = new PlexProperties();
         properties.setUrl("https://plex.test:32400");
         properties.setToken("family-token");
         RestClient.Builder builder = RestClient.builder();
@@ -69,6 +70,30 @@ class HttpPlexClientTest {
                         "/library/metadata/101/thumb/1700000000", "Movies (family)"),
                 new PlexMovie("102", "Paddington 2", 2017, 104, "PG", null, false, List.of(), List.of(), null,
                         "Movies (family)"));
+        server.verify();
+    }
+
+    @Test
+    void leavesOutALibraryKeptInASkippedFolder() {
+        properties.setSkipFolders(List.of("movies-small"));
+        server.expect(requestTo("https://plex.test:32400/library/sections"))
+                .andRespond(withSuccess("""
+                        {"MediaContainer": {"Directory": [
+                          {"key": "1", "type": "movie", "title": "Copies",
+                           "Location": [{"id": 1, "path": "/media/movies-small/"}]},
+                          {"key": "2", "type": "movie", "title": "Family",
+                           "Location": [{"id": 2, "path": "/media/movies-family"}]},
+                          {"key": "3", "type": "movie", "title": "movies-small"}]}}""", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(startsWith("https://plex.test:32400/library/sections/2/all")))
+                .andRespond(withSuccess("""
+                        {"MediaContainer": {"Metadata": [{"ratingKey": "201", "title": "Elf"}]}}""",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(startsWith("https://plex.test:32400/library/sections/3/all")))
+                .andRespond(withSuccess("""
+                        {"MediaContainer": {"Metadata": [{"ratingKey": "301", "title": "Up"}]}}""",
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(client.movies()).extracting(PlexMovie::ratingKey).containsExactly("201", "301");
         server.verify();
     }
 

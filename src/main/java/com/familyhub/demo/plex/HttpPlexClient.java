@@ -59,7 +59,7 @@ public class HttpPlexClient implements PlexClient {
         JsonNode sections = get("/library/sections");
         List<PlexMovie> movies = new ArrayList<>();
         for (JsonNode section : sections.path("MediaContainer").path("Directory")) {
-            if (!"movie".equals(section.path("type").asString())) {
+            if (!"movie".equals(section.path("type").asString()) || isSkipped(section)) {
                 continue;
             }
             JsonNode items = get("/library/sections/" + section.path("key").asString() + "/all?type=1");
@@ -79,6 +79,17 @@ public class HttpPlexClient implements PlexClient {
             }
         }
         return movies;
+    }
+
+    /** Whether the library is in one of the folders the settings leave out. */
+    private boolean isSkipped(JsonNode section) {
+        for (JsonNode location : section.path("Location")) {
+            String[] folders = location.path("path").asString().split("[/\\\\]+");
+            if (folders.length > 0 && properties.getSkipFolders().contains(folders[folders.length - 1])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** {@inheritDoc} */

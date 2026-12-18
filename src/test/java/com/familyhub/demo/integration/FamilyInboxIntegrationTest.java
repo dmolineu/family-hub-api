@@ -283,6 +283,19 @@ class FamilyInboxIntegrationTest {
     }
 
     @Test
+    void theSenderOfPhotosIsToldHowManyWereAdded() throws Exception {
+        hub.deliver(mail(DAD, GMAIL_VERIFIED, "<photo-reply-1@example.com>", "#photos", "",
+                jpegPart("a.jpg", jpeg(1200, 900)), jpegPart("b.jpg", jpeg(1200, 900))));
+
+        poller.pollNow();
+
+        MimeMessage reply = latestReplyTo(DAD);
+        assertThat(reply.getSubject()).isEqualTo("Re: #photos");
+        assertThat(reply.getHeader("In-Reply-To")[0]).isEqualTo("<photo-reply-1@example.com>");
+        assertThat(text(reply)).contains("2 photos added");
+    }
+
+    @Test
     void photosSentWithAnAttachedVideoAreAddedWithoutTheVideo() throws Exception {
         int before = photoCount();
         MimeBodyPart video = new MimeBodyPart();

@@ -65,7 +65,8 @@ import java.util.stream.Collectors;
 /**
  * What the family inbox does with one message: only the family's own addresses (the
  * members' and any it added), verifiably sent, are read; a message of pictures and no
- * words adds its photos to the library without anything leaving the house. Anything
+ * words adds its photos to the library without going to the reader, and the sender is
+ * told how many were added. Anything
  * with words goes to the reader: events whose date and time it read plainly go straight
  * on the calendar with no approval (user, 2026-11-06), the rest wait for a parent, and
  * the sender (with both parents copied) is told what happened, each event numbered.
@@ -289,6 +290,10 @@ public class InboxService {
         if (added == 0) {
             message.setOutcome(InboxOutcome.FAILED);
         }
+        // The sender only, not both parents: a photo needs no decision (user, 2026-12-17).
+        message.setReplyMessageId(sendReply(family, mail, "Hi from the Family Hub. " + added
+                + (added == 1 ? " photo" : " photos") + " added to the photo library."
+                + (problems.isEmpty() ? "" : "\n\nNot taken:\n- " + String.join("\n- ", problems)), false));
         messages.save(message);
         log.info("Inbox photos added, familyId={}, added={}, problems={}", family.getId(), added, problems.size());
         return added == 0 ? properties.getUnprocessedLabel() : properties.getProcessedLabel();

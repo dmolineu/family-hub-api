@@ -140,7 +140,16 @@ public class LearnService {
             throw new ConflictException(member.getName() + " is already on a Learn site.");
         }
         if (kid) {
-            checkDailyLimit(family, s, member, minutes, now);
+            if (request.isParentOverride()) {
+                if (request.approverMemberId() == null || request.pin() == null || request.pin().isBlank()) {
+                    throw new AccessDeniedException("A parent's PIN is needed for extra Learn time.");
+                }
+                parentPinService.verify(family, request.approverMemberId(), request.pin());
+                log.info("Kids' Learn daily limit lifted by a parent, familyId={}, memberId={}, approverId={}",
+                        family.getId(), member.getId(), request.approverMemberId());
+            } else {
+                checkDailyLimit(family, s, member, minutes, now);
+            }
         } else {
             // Parents are free and unlimited, so their own PIN proves it is them and not
             // a kid tapping a parent's name to skip the limit (as in games).

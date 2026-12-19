@@ -345,6 +345,55 @@ class LearnIntegrationTest {
     }
 
     @Test
+    void parentPinLiftsDailyLimitForAKid() throws Exception {
+        Family f = familyWithAKid();
+        String siteId = addSite(f, "Scratch", "https://scratch.mit.edu/", "[]");
+        saveSettings(f, "\"dailyCapMinutes\": 1");
+        String firstId = JsonPath.read(start(f, f.mayaId(), siteId, 1).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.data.id");
+        endOwn(f, firstId, f.mayaId());
+
+        // Without parent override, Maya is blocked by KID_LIMIT.
+        start(f, f.mayaId(), siteId, 15)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("KID_LIMIT"));
+
+        // With parentOverride + Mom's PIN, Maya gets 15 more minutes.
+        mockMvc.perform(post("/api/learn/sessions").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberId": "%s", "siteId": "%s", "minutes": 15,
+                                 "parentOverride": true, "approverMemberId": "%s", "pin": "%s"}"""
+                                .formatted(f.mayaId(), siteId, f.momId(), MOM_PIN)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.minutes").value(15));
+    }
+
+    @Test
+    void parentOverrideNeedsValidParentPin() throws Exception {
+        Family f = familyWithAKid();
+        String siteId = addSite(f, "Scratch", "https://scratch.mit.edu/", "[]");
+
+        // Missing PIN -> 403
+        mockMvc.perform(post("/api/learn/sessions").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberId": "%s", "siteId": "%s", "minutes": 15,
+                                 "parentOverride": true}"""
+                                .formatted(f.mayaId(), siteId)))
+                .andExpect(status().isForbidden());
+
+        // Wrong PIN -> 403
+        mockMvc.perform(post("/api/learn/sessions").header("Authorization", auth(f))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"memberId": "%s", "siteId": "%s", "minutes": 15,
+                                 "parentOverride": true, "approverMemberId": "%s", "pin": "9999"}"""
+                                .formatted(f.mayaId(), siteId, f.momId())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void whenLearnCostsPointsItUsesItsOwnRate() throws Exception {
         Family f = familyWithAKid();
         give(f, f.mayaId(), 10);

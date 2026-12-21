@@ -22,7 +22,7 @@ public record ChoreTemplateResponse(
         LocalDateTime updatedAt,
         /** Points a parent set (1 to 100); null for chores made before points. */
         Integer points,
-        /** AFTER_DONE only: days from one completion until it is due again. */
+        /** AFTER_DONE: days from one completion until it is due again; EVERY_N_DAYS: days apart. */
         Integer repeatEveryDays,
         /** When in the day it is meant to be done; null for any time. */
         @JsonFormat(pattern = "HH:mm")

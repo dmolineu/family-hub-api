@@ -33,9 +33,9 @@ public record UpdateChoreTemplateRequest(
         @Max(value = 100, message = "Points must be between 1 and 100")
         Integer points,
 
-        /** Null leaves the gap unchanged; AFTER_DONE only. */
-        @Min(value = 1, message = "A chore can come back 1 to 60 days after it's done")
-        @Max(value = 60, message = "A chore can come back 1 to 60 days after it's done")
+        /** Null leaves the gap unchanged; AFTER_DONE and EVERY_N_DAYS only. */
+        @Min(value = 1, message = "A chore can repeat every 1 to 60 days")
+        @Max(value = 60, message = "A chore can repeat every 1 to 60 days")
         Integer repeatEveryDays,
 
         /** Null leaves the time unchanged; see {@code clearTimeOfDay}. */

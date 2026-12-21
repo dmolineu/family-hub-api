@@ -194,7 +194,7 @@ public class BackupRestoreService {
             }
         }
         for (ChoreBackup chore : document.chores()) {
-            boolean afterDone = chore.cadence() == ChoreCadence.AFTER_DONE;
+            boolean afterDone = chore.cadence().takesAGap();
             Integer gap = chore.repeatEveryDays();
             if (afterDone != (gap != null) || (gap != null && (gap < 1 || gap > 60))
                     || (chore.icon() != null && chore.icon().length() > 16)) {

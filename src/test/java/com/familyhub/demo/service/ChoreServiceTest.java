@@ -769,10 +769,103 @@ class ChoreServiceTest {
                 "Brush teeth", List.of(), ChoreCadence.DAILY, null, LocalDate.of(2026, 5, 17), 1,
                 3, null, null), family))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessage("Only a chore that repeats after it's done takes a number of days.");
+                .hasMessage("Only a chore that repeats every few days takes a number of days.");
         assertThatThrownBy(() -> choreService.createTemplates(new CreateChoreTemplateRequest(
                 "Shower", List.of(), ChoreCadence.AFTER_DONE, Set.of(DayOfWeek.MONDAY), LocalDate.of(2026, 5, 17), 1,
                 2, null, null), family))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    // ------------------------------------------- every N days (fixed) and one-time chores
+
+    /** Every other day counted from its start, the 1st: due on odd days of May. */
+    private ChoreTemplate everyOtherDayFromThe1st() {
+        ChoreTemplate trash = createChoreTemplate(family, member, "Trash", ChoreCadence.EVERY_N_DAYS,
+                LocalDate.of(2026, 5, 1));
+        trash.setRepeatEveryDays(2);
+        return trash;
+    }
+
+    @Test
+    void everyNDays_isDueOnItsFixedDaysWhateverWasDone() {
+        ChoreTemplate trash = everyOtherDayFromThe1st();
+        when(choreTemplateRepository.findActiveByFamily(family)).thenReturn(List.of(trash));
+
+        ChoreBoardResponse board = choreService.getBoard(family);
+
+        // The 17th is 16 days after the 1st: an even gap, so it is due today.
+        assertThat(board.today().summary().total()).isEqualTo(1);
+        ChoreBoardItemResponse item = board.today().assignees().getFirst().chores().getFirst();
+        assertThat(item.cadence()).isEqualTo(ChoreCadence.EVERY_N_DAYS);
+        assertThat(item.repeatEveryDays()).isEqualTo(2);
+    }
+
+    @Test
+    void everyNDays_isNotDueBetweenItsDays() {
+        ChoreTemplate trash = createChoreTemplate(family, member, "Trash", ChoreCadence.EVERY_N_DAYS,
+                LocalDate.of(2026, 5, 2));
+        trash.setRepeatEveryDays(2);
+        when(choreTemplateRepository.findActiveByFamily(family)).thenReturn(List.of(trash));
+        when(choreTemplateRepository.findByFamilyAndId(family, trash.getId())).thenReturn(Optional.of(trash));
+
+        assertThat(choreService.getBoard(family).today().summary().total()).isZero();
+        assertThatThrownBy(() -> choreService.completeCurrentPeriod(
+                trash.getId(),
+                new UpdateCurrentPeriodCompletionRequest(ChoreScope.TODAY, LocalDate.of(2026, 5, 17), null),
+                family
+        )).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void createTemplates_everyNDaysNeedsAGap() {
+        assertThatThrownBy(() -> choreService.createTemplates(new CreateChoreTemplateRequest(
+                "Trash", List.of(), ChoreCadence.EVERY_N_DAYS, null, LocalDate.of(2026, 5, 17), 1,
+                null, null, null), family))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Choose how many days apart the chore comes round.");
+    }
+
+    private ChoreTemplate oneTimeGarage() {
+        return createChoreTemplate(family, member, "Clean the garage", ChoreCadence.ONCE,
+                LocalDate.of(2026, 5, 15));
+    }
+
+    @Test
+    void once_isDueFromItsStartUntilDone() {
+        ChoreTemplate garage = oneTimeGarage();
+        when(choreTemplateRepository.findActiveByFamily(family)).thenReturn(List.of(garage));
+        lastDone(garage, null);
+
+        ChoreBoardResponse board = choreService.getBoard(family);
+
+        // Started two days ago and still not done: it stays on today's board.
+        assertThat(board.today().summary().total()).isEqualTo(1);
+        assertThat(board.today().assignees().getFirst().chores().getFirst().cadence())
+                .isEqualTo(ChoreCadence.ONCE);
+    }
+
+    @Test
+    void once_isGoneTheDayAfterItWasDone() {
+        ChoreTemplate garage = oneTimeGarage();
+        when(choreTemplateRepository.findActiveByFamily(family)).thenReturn(List.of(garage));
+        lastDone(garage, LocalDate.of(2026, 5, 16));
+
+        ChoreBoardResponse board = choreService.getBoard(family);
+
+        assertThat(board.today().summary().total()).isZero();
+        assertThat(board.thisWeek().summary().total()).isZero();
+        assertThat(board.thisMonth().summary().total()).isZero();
+    }
+
+    @Test
+    void createTemplates_onceTakesNoGapAndNoDays() {
+        assertThatThrownBy(() -> choreService.createTemplates(new CreateChoreTemplateRequest(
+                "Clean the garage", List.of(), ChoreCadence.ONCE, null, LocalDate.of(2026, 5, 17), 1,
+                2, null, null), family))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> choreService.createTemplates(new CreateChoreTemplateRequest(
+                "Clean the garage", List.of(), ChoreCadence.ONCE, Set.of(DayOfWeek.MONDAY),
+                LocalDate.of(2026, 5, 17), 1, null, null, null), family))
                 .isInstanceOf(BadRequestException.class);
     }
 

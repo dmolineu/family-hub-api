@@ -39,9 +39,9 @@ public record CreateChoreTemplateRequest(
         @Max(value = 100, message = "Points must be between 1 and 100")
         Integer points,
 
-        /** AFTER_DONE only: days from one completion until it is due again. */
-        @Min(value = 1, message = "A chore can come back 1 to 60 days after it's done")
-        @Max(value = 60, message = "A chore can come back 1 to 60 days after it's done")
+        /** AFTER_DONE: days from one completion until it is due again; EVERY_N_DAYS: days apart. */
+        @Min(value = 1, message = "A chore can repeat every 1 to 60 days")
+        @Max(value = 60, message = "A chore can repeat every 1 to 60 days")
         Integer repeatEveryDays,
 
         /** When in the day it is meant to be done; null for any time. */

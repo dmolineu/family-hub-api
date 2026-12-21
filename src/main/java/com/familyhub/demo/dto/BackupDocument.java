@@ -285,7 +285,7 @@ public record BackupDocument(
             @NotNull @Valid List<CompletionBackup> completions,
             /** Absent in backups taken before points existed. */
             Integer points,
-            /** AFTER_DONE only; absent in backups taken before it existed. */
+            /** AFTER_DONE and EVERY_N_DAYS only; absent in backups taken before it existed. */
             Integer repeatEveryDays,
             /** Absent in backups taken before times of day existed. */
             @JsonFormat(pattern = "HH:mm") LocalTime timeOfDay,

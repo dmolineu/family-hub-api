@@ -672,6 +672,35 @@ class ChoreIntegrationTest {
 
     @Test
     @WithMockFamily
+    void everyNDaysAndOnce_areStoredAndShownAsTodayChores() throws Exception {
+        // A gap of 1 is due every day, so this holds whatever day the test runs on.
+        mockMvc.perform(post("/api/chores/templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Trash", "cadence": "EVERY_N_DAYS", "repeatEveryDays": 1,
+                                 "activeFrom": "2026-05-01", "points": 1}
+                                """))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/chores/templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Garage", "cadence": "ONCE", "activeFrom": "2026-05-01", "points": 20}
+                                """))
+                .andExpect(status().isCreated());
+        // ONCE with a gap breaks the table's check as well as the service's.
+        mockMvc.perform(post("/api/chores/templates")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Bad", "cadence": "ONCE", "repeatEveryDays": 2, "activeFrom": "2026-05-01"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/chores/board"))
+                .andExpect(jsonPath("$.data.today.summary.total").value(2));
+    }
+
+    @Test
+    @WithMockFamily
     void createTemplates_forTwoMembers_createsOneTemplateEach() throws Exception {
         jdbcTemplate.update(
                 "INSERT INTO family_member (id, family_id, name, color, email) VALUES (?, ?, ?, ?, ?)",

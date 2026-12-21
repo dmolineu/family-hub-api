@@ -58,8 +58,9 @@ public class ChoreService {
     private static final String WHO_COMPLETED_REQUIRED_MESSAGE = "Choose who completed this chore.";
     private static final String DAYS_REQUIRE_WEEKLY_MESSAGE = "Days of the week apply to weekly chores only.";
     private static final String GAP_REQUIRED_MESSAGE = "Choose how many days after it's done the chore comes back.";
+    private static final String GAP_APART_REQUIRED_MESSAGE = "Choose how many days apart the chore comes round.";
     private static final String GAP_ONLY_AFTER_DONE_MESSAGE =
-            "Only a chore that repeats after it's done takes a number of days.";
+            "Only a chore that repeats every few days takes a number of days.";
     private static final String PIN_REQUIRED_TO_UNTICK_MESSAGE =
             "A parent's PIN is needed to untick a chore that was already approved.";
 
@@ -158,7 +159,10 @@ public class ChoreService {
         if (cadence == ChoreCadence.AFTER_DONE && repeatEveryDays == null) {
             throw new BadRequestException(GAP_REQUIRED_MESSAGE);
         }
-        if (cadence != ChoreCadence.AFTER_DONE && repeatEveryDays != null) {
+        if (cadence == ChoreCadence.EVERY_N_DAYS && repeatEveryDays == null) {
+            throw new BadRequestException(GAP_APART_REQUIRED_MESSAGE);
+        }
+        if (!cadence.takesAGap() && repeatEveryDays != null) {
             throw new BadRequestException(GAP_ONLY_AFTER_DONE_MESSAGE);
         }
     }
@@ -209,8 +213,8 @@ public class ChoreService {
         }
         if (request.repeatEveryDays() != null) {
             template.setRepeatEveryDays(request.repeatEveryDays());
-        } else if (request.cadence() != null && request.cadence() != ChoreCadence.AFTER_DONE) {
-            // Moving off AFTER_DONE drops its gap without the caller having to say so.
+        } else if (request.cadence() != null && !request.cadence().takesAGap()) {
+            // Moving to a cadence without a gap drops it without the caller having to say so.
             template.setRepeatEveryDays(null);
         }
         requireGapMatchesCadence(template.getRepeatEveryDays(), template.getCadence());
@@ -496,7 +500,7 @@ public class ChoreService {
             case DAILY -> ChoreScope.TODAY;
             case WEEKLY -> ChoreScope.THIS_WEEK;
             case MONTHLY -> ChoreScope.THIS_MONTH;
-            case AFTER_DONE -> ChoreScope.TODAY;
+            case AFTER_DONE, EVERY_N_DAYS, ONCE -> ChoreScope.TODAY;
         };
     }
 
@@ -505,27 +509,45 @@ public class ChoreService {
         return template.isDueOnSpecificDays() ? ChoreScope.TODAY : scopeFor(template.getCadence());
     }
 
+    /**
+     * Whether the chore is due on the day: a weekly chore pinned to days on those days, an
+     * EVERY_N_DAYS chore every gap days from its start (missed days don't move it), the
+     * rest every day of their period.
+     */
     private static boolean isDueOn(ChoreTemplate template, LocalDate day) {
+        if (template.getCadence() == ChoreCadence.EVERY_N_DAYS) {
+            int gap = template.getRepeatEveryDays() == null ? 1 : template.getRepeatEveryDays();
+            long since = java.time.temporal.ChronoUnit.DAYS.between(template.getActiveFrom(), day);
+            return since >= 0 && since % gap == 0;
+        }
         return !template.isDueOnSpecificDays() || template.getDaysOfWeek().contains(day.getDayOfWeek());
     }
 
     /**
      * An AFTER_DONE chore rests for its gap after each completion: done on the 15th with
      * a gap of 2, it is due again on the 17th. Done today, it stays on today's board
-     * (ticked), because only completions before today count. Other chores never rest.
+     * (ticked), because only completions before today count. A ONCE chore done before
+     * today never comes back. Other chores never rest.
      */
     private static boolean isRested(ChoreTemplate template, LocalDate today, LocalDate lastDoneBeforeToday) {
-        if (template.getCadence() != ChoreCadence.AFTER_DONE || lastDoneBeforeToday == null) {
+        if (lastDoneBeforeToday == null) {
+            return true;
+        }
+        if (template.getCadence() == ChoreCadence.ONCE) {
+            return false;
+        }
+        if (template.getCadence() != ChoreCadence.AFTER_DONE) {
             return true;
         }
         int gap = template.getRepeatEveryDays() == null ? 1 : template.getRepeatEveryDays();
         return !today.isBefore(lastDoneBeforeToday.plusDays(gap));
     }
 
-    /** The last day each AFTER_DONE template was done before today; others are not looked up. */
+    /** The last day each AFTER_DONE or ONCE template was done before today; others are not looked up. */
     private Map<UUID, LocalDate> lastDoneBefore(List<ChoreTemplate> templates, LocalDate today) {
         List<UUID> ids = templates.stream()
-                .filter(template -> template.getCadence() == ChoreCadence.AFTER_DONE)
+                .filter(template -> template.getCadence() == ChoreCadence.AFTER_DONE
+                        || template.getCadence() == ChoreCadence.ONCE)
                 .map(ChoreTemplate::getId)
                 .toList();
         if (ids.isEmpty()) {
@@ -580,7 +602,7 @@ public class ChoreService {
             return new ResolvedPeriod(ChoreScope.TODAY, today, today);
         }
         return switch (template.getCadence()) {
-            case DAILY, AFTER_DONE -> new ResolvedPeriod(ChoreScope.TODAY, today, today);
+            case DAILY, AFTER_DONE, EVERY_N_DAYS, ONCE -> new ResolvedPeriod(ChoreScope.TODAY, today, today);
             case WEEKLY -> {
                 LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
                 yield new ResolvedPeriod(ChoreScope.THIS_WEEK, weekStart, weekStart.plusDays(6));

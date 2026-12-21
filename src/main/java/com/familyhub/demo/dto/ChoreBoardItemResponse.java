@@ -23,7 +23,7 @@ public record ChoreBoardItemResponse(
         ChoreCompletionStatus status,
         /** The chore's points; null for a chore made before points existed. */
         Integer points,
-        /** AFTER_DONE only: days from one completion until it is due again. */
+        /** AFTER_DONE: days from one completion until it is due again; EVERY_N_DAYS: days apart. */
         Integer repeatEveryDays,
         /** When in the day it is meant to be done; null for any time. */
         @JsonFormat(pattern = "HH:mm")

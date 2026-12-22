@@ -73,7 +73,7 @@ class NflverseProviderTest {
         // The Oakland Raiders and San Diego Chargers are history: no game in the latest season.
         assertThat(teams).extracting(ProviderTeam::id).containsExactlyInAnyOrder("DEN", "KC", "LAC", "LV");
         assertThat(teams).filteredOn(t -> t.id().equals("LAC")).singleElement().isEqualTo(new ProviderTeam(
-                "LAC", "Los Angeles Chargers", "Chargers", "LAC", "https://logos.example/lac.png"));
+                "LAC", "Los Angeles Chargers", "Chargers", "LAC", "https://espn.example/lac.png"));
     }
 
     @Test

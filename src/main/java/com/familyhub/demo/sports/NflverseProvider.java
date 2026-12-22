@@ -135,10 +135,19 @@ public class NflverseProvider implements SportsDataProvider {
         }
         Map<String, Team> teams = teamRows.stream()
                 .map(row -> new Team(row.get("team_abbr"), row.get("team_name"), blankToNull(row.get("team_nick")),
-                        blankToNull(row.get("team_logo_wikipedia"))))
+                        logo(row)))
                 .collect(Collectors.toMap(Team::abbreviation, Function.identity(), (first, second) -> first,
                         HashMap::new));
         return new Files(List.copyOf(games), Map.copyOf(teams), latest, now);
+    }
+
+    /**
+     * ESPN's logo first: Wikipedia's thumbnail links in the file answer 400 since late 2026
+     * (Wikimedia no longer renders odd thumbnail sizes for other sites), so they show as broken images.
+     */
+    private static String logo(Map<String, String> row) {
+        String espn = blankToNull(row.get("team_logo_espn"));
+        return espn != null ? espn : blankToNull(row.get("team_logo_wikipedia"));
     }
 
     private String download(String url) {
